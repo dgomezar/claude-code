@@ -9,7 +9,7 @@ import { SyncBanner } from '../components/SyncBanner';
 import { Segmented } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { useData } from '../lib/data';
-import { formatDate } from '../lib/format';
+import { fairLabel, formatDate } from '../lib/format';
 import { colors, radius, space } from '../lib/theme';
 
 type Filter = 'all' | 'draft' | 'ready';
@@ -21,13 +21,12 @@ function str(v: unknown): string {
 export default function ContactList() {
   const { t, i18n } = useTranslation();
   const { session } = useAuth();
-  const { contacts, config, settings, sync, syncNow, loaded } = useData();
+  const { contacts, sync, syncNow, loaded, activeFair, activeFairAuto } = useData();
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [onlyFair, setOnlyFair] = useState(false);
 
-  const activeFair = config?.campaigns.find((c) => c.id === settings.activeCampaignId);
 
   const data = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -58,7 +57,8 @@ export default function ContactList() {
       <View style={s.top}>
         <Pressable style={s.fair} onPress={() => router.push('/settings')}>
           <Text style={s.fairLabel}>{t('settings.activeFair')}</Text>
-          <Text style={s.fairName} numberOfLines={1}>{activeFair?.name ?? t('settings.noActiveFair')}</Text>
+          <Text style={s.fairName} numberOfLines={1}>{activeFair ? fairLabel(activeFair, i18n.language) : t('settings.noOpenFair')}</Text>
+          {activeFair ? <Text style={s.fairMode}>{activeFairAuto ? t('settings.fairAutoActive') : t('settings.fairManual')}</Text> : null}
         </Pressable>
         <TextInput
           style={s.search}
@@ -131,6 +131,7 @@ const s = StyleSheet.create({
   fair: { backgroundColor: colors.primarySoft, borderRadius: radius.md, padding: space.md },
   fairLabel: { fontSize: 12, color: colors.primaryDark, fontWeight: '600', textTransform: 'uppercase' },
   fairName: { fontSize: 16, color: colors.text, fontWeight: '700' },
+  fairMode: { fontSize: 12, color: colors.muted },
   search: { backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text },
   toggle: { paddingVertical: 4 },
   toggleText: { fontSize: 14, color: colors.text },

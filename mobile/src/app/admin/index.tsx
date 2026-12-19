@@ -3,10 +3,12 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FairsAdmin } from '../../components/FairsAdmin';
 import { PickerModal } from '../../components/PickerModal';
 import { StatusBadges } from '../../components/StatusBadges';
 import { Banner, Button, Card, Segmented } from '../../components/ui';
 import { adminCache } from '../../lib/adminCache';
+import { PRIVACY_TEXT_IS_PLACEHOLDER } from '../../lib/appConfig';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { notify } from '../../lib/confirm';
@@ -15,7 +17,7 @@ import { countryLabel, formatDate, optionLabel } from '../../lib/format';
 import { saveCsv } from '../../lib/saveCsv';
 import { colors, radius, space } from '../../lib/theme';
 
-type Tab = 'summary' | 'contacts';
+type Tab = 'summary' | 'contacts' | 'fairs';
 
 export default function Admin() {
   const { t, i18n } = useTranslation();
@@ -94,6 +96,7 @@ export default function Admin() {
 
   const header = (
     <View style={{ gap: space.md }}>
+      {PRIVACY_TEXT_IS_PLACEHOLDER ? <Banner text={t('admin.privacyPlaceholder')} tone="danger" /> : null}
       {demo ? <Banner text={t('admin.demoNote')} tone="warning" /> : null}
       <View style={s.toolbar}>
         <Pressable style={s.filter} onPress={() => setFairOpen(true)}>
@@ -103,7 +106,7 @@ export default function Admin() {
         <Button title={t('admin.export')} variant="secondary" onPress={exportCsv} loading={exporting} style={{ minWidth: 140 }} />
         {!demo ? <Button title={t('admin.refreshCrm')} variant="ghost" onPress={refreshCrm} /> : null}
       </View>
-      <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'summary', label: t('admin.summary') }, { value: 'contacts', label: t('admin.contacts') }]} />
+      <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'summary', label: t('admin.summary') }, { value: 'contacts', label: t('admin.contacts') }, { value: 'fairs', label: t('admin.fairs') }]} />
       {error ? <Banner text={error} tone="danger" action={t('common.retry')} onAction={load} /> : null}
     </View>
   );
@@ -119,6 +122,15 @@ export default function Admin() {
       onClose={() => setFairOpen(false)}
     />
   );
+
+  if (tab === 'fairs') {
+    return (
+      <ScrollView contentContainerStyle={s.content}>
+        {header}
+        <FairsAdmin />
+      </ScrollView>
+    );
+  }
 
   if (tab === 'contacts') {
     return (

@@ -19,6 +19,10 @@ Le schede si salvano sul telefono anche senza rete, si sincronizzano con AWS e v
 
 **Commerciali**
 - Nuova scheda in pochi tocchi: fiera attiva, data e "Assegnato a" già compilati; liste lunghe con ricerca.
+- **Fiera attiva automatica**: nei giorni "dal – al" impostati dall'admin la fiera viene selezionata da sola
+  (se due fiere si sovrappongono vince quella col periodo più breve). Il commerciale può sceglierne un'altra a mano:
+  la scelta vale solo per quel giorno, poi si torna alla scelta automatica.
+- **Riferimento** (obbligatorio in Vtiger) generato dall'app: `RAGIONE SOCIALE - Fiera - AAAA-MM-GG`, visibile nella scheda.
 - **Bozza** (salvata anche incompleta) oppure **Invia al CRM** (servono tutti i campi obbligatori di Vtiger).
 - Funziona offline: le schede restano sul telefono e partono appena torna la rete (all'avvio, al ritorno in app, ogni 2 minuti).
 - Elenco con ricerca e filtri, stato di ogni scheda (Bozza / Completa / Nel CRM / Errore CRM), modifica successiva.
@@ -27,6 +31,9 @@ Le schede si salvano sul telefono anche senza rete, si sincronizzano con AWS e v
 - Lingua dell'app: lingua del telefono o scelta manuale (IT/EN/ES). I valori salvati in Vtiger restano quelli del CRM.
 
 **Admin** (ruolo `Admin` assegnato in Microsoft Entra ID)
+- **Fiere**: *Nuova fiera* (nome + dal/al) crea la Campagna in Vtiger (data chiusura = ultimo giorno; tipo "Fiera" e
+  stato "Active" se esistono nei menu del CRM) e ne salva il periodo. Per le Campagne già esistenti si impostano solo le date.
+  Le date sono salvate in AWS, non in Vtiger: i telefoni ricevono la modifica alla sincronizzazione successiva (max 2 minuti).
 - Riepilogo per fiera: totali, schede nel CRM, bozze, errori; per commerciale, linea prodotto, azioni richieste,
   nazione, categoria, consenso marketing, giorno.
 - Elenco di tutte le schede di tutti i commerciali, dettaglio, **Reinvia al CRM** per le schede in errore.
@@ -106,8 +113,10 @@ Poi in **Secrets Manager → app-fiere/vtiger** inserire `url`, `username` e `ac
 Entro 30 minuti (o subito con "Aggiorna liste dal CRM" nel pannello admin) l'app riceve fiere, utenti e menu a tendina.
 
 Opzioni in `backend/cdk.json`:
-- `riferimentoTemplate`: come compilare il campo obbligatorio **Riferimento**. Vuoto = non inviato (se Vtiger lo genera da solo).
-  Esempio: `"{campaign} - {company}"` (segnaposto: `{company} {lastName} {campaign} {date} {id}`).
+- `riferimentoTemplate`: formato di **Riferimento** inviato a Vtiger (predefinito `"{company} - {campaign} - {date}"`;
+  segnaposto: `{company} {firstName} {lastName} {campaign} {date} {id}`). Per cambiarlo anche nell'anteprima in app:
+  `DEFAULT_RIFERIMENTO_TEMPLATE` in `shared/src/vtiger.ts`.
+- `newCampaignType`: tipo da dare alle Campagne create dal pannello (usato solo se esiste nel CRM).
 - `campaignWhere`: filtro delle Campagne da mostrare come fiere, es. `"campaigntype = 'Fiera'"`.
 - `fixedEgressIp`: `true` = IP fisso verso Vtiger tramite NAT (costa circa 35–40 €/mese). Se Vtiger è raggiungibile da internet
   senza filtro IP si può mettere `false`.
@@ -126,13 +135,18 @@ Distribuzione interna: iPhone con TestFlight o Apple Business Manager (app perso
 (test interno / app privata) oppure tramite Intune se usate già la gestione dei dispositivi Microsoft.
 Servono un account Apple Developer (99 $/anno) e un account Google Play Console (25 $ una tantum).
 
+## ⚠️ Da fare prima dell'uso in fiera
+
+**Testo dell'informativa privacy**: quello attuale è provvisorio e l'app mostra un avviso rosso nella scheda e nel pannello admin.
+Sostituire `form.privacyText` in `mobile/src/i18n/it.ts`, `en.ts`, `es.ts` con il testo approvato, poi mettere
+`PRIVACY_TEXT_IS_PLACEHOLDER = false` in `mobile/src/lib/appConfig.ts`.
+
 ## Punti da confermare
 
-1. **Riferimento** (obbligatorio in Vtiger): lo genera Vtiger o va compilato dall'app? → `riferimentoTemplate`.
+1. **Riferimento**: formato proposto `RAGIONE SOCIALE - Fiera - AAAA-MM-GG` (vedi sopra per cambiarlo).
 2. **Doppioni nelle liste**: nell'app sono nascosti `(.031) CATA/Service (B2S)`, `OEM ALI`, `IGF - FORNITALIA` e `(TP) TIMOR EST`
    (si tengono `.013`, `OEMALI`, `FORNITALIA`, `TL`). Da confermare con il marketing → `HIDDEN_VALUES` in `shared/src/picklists.ts`.
-3. **Fiere**: quali Campagne mostrare (tipo, stato, date) → `campaignWhere`.
+3. **Fiere**: quali Campagne mostrare nei selettori (oggi tutte) → `campaignWhere`, es. `"campaigntype = 'Fiera'"`.
 4. **Assegnato a**: oggi è preimpostato sul commerciale (stessa email in Vtiger e Microsoft 365) e si può cambiare con
    tutti gli utenti e gruppi attivi. Va bene o va limitato?
-5. **Testo dell'informativa privacy** mostrato in app: è provvisorio (`form.privacyText` nelle traduzioni). Serve il testo approvato.
-6. **Provincia per USA**: l'elenco del CRM è incompleto (mancano CA, CO, MI, PA, VA…). Conviene completarlo in Vtiger.
+5. **Provincia per USA**: l'elenco del CRM è incompleto (mancano CA, CO, MI, PA, VA…). Conviene completarlo in Vtiger.

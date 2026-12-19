@@ -8,16 +8,16 @@ import { LANGUAGE_NAMES, LANGUAGES, type Language } from '../i18n';
 import { useAuth } from '../lib/auth';
 import { confirm } from '../lib/confirm';
 import { useData } from '../lib/data';
-import { formatDate, formatDateTime } from '../lib/format';
+import { sortFairs } from '@app-fiere/shared';
+import { fairLabel, formatDate, formatDateTime } from '../lib/format';
 import { colors, space } from '../lib/theme';
 
 export default function Settings() {
   const { t, i18n } = useTranslation();
   const { session, signOut } = useAuth();
-  const { config, settings, updateSettings, sync, syncNow, pendingCount } = useData();
+  const { config, settings, updateSettings, sync, syncNow, pendingCount, activeFair, activeFairAuto, chooseFair } = useData();
   const [fairOpen, setFairOpen] = useState(false);
   const lang = i18n.language;
-  const activeFair = config?.campaigns.find((c) => c.id === settings.activeCampaignId);
 
   async function onSignOut() {
     const msg = pendingCount > 0 ? t('settings.signOutUnsynced', { count: pendingCount }) : '';
@@ -29,7 +29,10 @@ export default function Settings() {
       <Text style={s.section}>{t('settings.activeFair')}</Text>
       <Card style={{ gap: space.sm }}>
         <Pressable onPress={() => setFairOpen(true)} style={s.rowBtn}>
-          <Text style={s.value} numberOfLines={2}>{activeFair?.name ?? t('settings.noActiveFair')}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={s.value} numberOfLines={2}>{activeFair ? fairLabel(activeFair, lang) : t('settings.noOpenFair')}</Text>
+            <Text style={s.hint}>{activeFairAuto ? t('settings.fairAutoActive') : t('settings.fairManual')}</Text>
+          </View>
           <Text style={s.chevron}>›</Text>
         </Pressable>
         <Text style={s.hint}>{t('settings.activeFairHint')}</Text>
@@ -73,9 +76,12 @@ export default function Settings() {
         visible={fairOpen}
         title={t('settings.activeFair')}
         searchable
-        options={(config?.campaigns ?? []).map((c) => ({ value: c.id, label: c.closingDate ? `${c.name} (${formatDate(c.closingDate, lang)})` : c.name }))}
-        selected={settings.activeCampaignId ? [settings.activeCampaignId] : []}
-        onChange={(v) => updateSettings({ activeCampaignId: v[0] ?? null })}
+        options={[
+          { value: '__auto', label: t('settings.fairAuto') },
+          ...sortFairs(config?.campaigns ?? []).map((c) => ({ value: c.id, label: fairLabel(c, lang) })),
+        ]}
+        selected={activeFairAuto ? ['__auto'] : activeFair ? [activeFair.id] : []}
+        onChange={(v) => chooseFair(!v[0] || v[0] === '__auto' ? null : v[0])}
         onClose={() => setFairOpen(false)}
       />
     </ScrollView>

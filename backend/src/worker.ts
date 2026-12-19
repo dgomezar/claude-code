@@ -1,4 +1,5 @@
 import type { SQSBatchResponse, SQSEvent } from 'aws-lambda';
+import { createCampaign } from './lib/campaigns';
 import { loadCrmConfig } from './lib/crmConfig';
 import { syncContact } from './lib/crmSync';
 import { DynamoRepo } from './lib/repo';
@@ -15,8 +16,17 @@ const syncOpts = {
  * - messaggi SQS con l'id della scheda da inviare;
  * - l'evento pianificato (ogni 30 min) o la richiesta admin per aggiornare liste, fiere e utenti.
  */
-export async function handler(event: SQSEvent | { action: 'refreshConfig' }): Promise<SQSBatchResponse | { ok: true }> {
+type Action = { action: 'refreshConfig' } | { action: 'createCampaign'; name: string; closingDate: string };
+
+export async function handler(event: SQSEvent | Action): Promise<SQSBatchResponse | { ok: true } | { id: string; name: string }> {
   const vt = await getVtiger();
+  if ('action' in event && event.action === 'createCampaign') {
+    const created = await createCampaign(vt, { name: event.name, closingDate: event.closingDate, type: process.env.NEW_CAMPAIGN_TYPE || undefined });
+    // Rilegge subito le liste, così la nuova fiera compare sui telefoni.
+    await repo.putConfig(await loadCrmConfig(vt, { campaignWhere: process.env.CAMPAIGN_WHERE }));
+    console.log(`Campagna creata in Vtiger: ${created.id} ${created.name}`);
+    return created;
+  }
   if ('action' in event) {
     const cfg = await loadCrmConfig(vt, { campaignWhere: process.env.CAMPAIGN_WHERE });
     await repo.putConfig(cfg);

@@ -6,20 +6,30 @@ export const MULTISELECT_SEPARATOR = ' |##| ';
 export interface VtigerMappingOptions {
   /** Testo salvato in ImportatoDa (cf_1538), es. "AppFiere 1.0.0". */
   importedBy: string;
-  /**
-   * Come compilare "Riferimento" (obbligatorio nel CRM). Se undefined il campo non viene inviato
-   * (va bene se Vtiger lo genera in automatico). Segnaposto: {company} {lastName} {campaign} {date} {id}.
-   */
+  /** Formato di "Riferimento" se diverso da quello predefinito (DEFAULT_RIFERIMENTO_TEMPLATE). */
   riferimentoTemplate?: string;
 }
 
-function formatTemplate(tpl: string, c: Contact): string {
+/**
+ * Formato di "Riferimento" (obbligatorio in Vtiger), generato dall'app.
+ * Segnaposto: {company} {firstName} {lastName} {campaign} {date} {id}.
+ */
+export const DEFAULT_RIFERIMENTO_TEMPLATE = '{company} - {campaign} - {date}';
+
+/** Riferimento della scheda: es. "PIZZERIA DA MARIO - Host 2027 - 2027-01-10". */
+export function buildRiferimento(c: Pick<Contact, 'id' | 'values' | 'campaignName'>, tpl = DEFAULT_RIFERIMENTO_TEMPLATE): string {
+  // Le parti vuote (es. ragione sociale non ancora compilata) si tolgono insieme al loro " - ".
+  return tpl.split(' - ').map((part) => formatTemplate(part, c)).filter(Boolean).join(' - ').slice(0, 250);
+}
+
+function formatTemplate(tpl: string, c: Pick<Contact, 'id' | 'values' | 'campaignName'>): string {
   const val = (k: string) => {
     const v = c.values[k];
     return typeof v === 'string' ? v.trim() : '';
   };
   return tpl
     .replace(/\{company\}/g, val('company'))
+    .replace(/\{firstName\}/g, val('firstName'))
     .replace(/\{lastName\}/g, val('lastName'))
     .replace(/\{date\}/g, val('date'))
     .replace(/\{campaign\}/g, c.campaignName ?? '')
@@ -46,6 +56,6 @@ export function toVtigerRecord(contact: Contact, opts: VtigerMappingOptions): Re
   }
   rec[VTIGER_IMPORTED_BY] = opts.importedBy;
   rec[VTIGER_IMPORTED_ID] = contact.id;
-  if (opts.riferimentoTemplate) rec.riferimento = formatTemplate(opts.riferimentoTemplate, contact);
+  rec.riferimento = buildRiferimento(contact, opts.riferimentoTemplate || DEFAULT_RIFERIMENTO_TEMPLATE);
   return rec;
 }

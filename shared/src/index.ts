@@ -9,3 +9,4 @@ export * from './defaults';
 export * from './stats';
 export * from './csv';
 export * from './sync';
+export * from './fairs';

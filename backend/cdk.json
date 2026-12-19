@@ -5,8 +5,11 @@
     "entraTenantId": "DA-COMPILARE-tenant-id",
     "entraClientId": "DA-COMPILARE-client-id",
     "fixedEgressIp": true,
-    "riferimentoTemplate": "",
+    "riferimentoTemplate": "{company} - {campaign} - {date}",
     "campaignWhere": "",
-    "devOrigins": ["http://localhost:8081"]
+    "newCampaignType": "Fiera",
+    "devOrigins": [
+      "http://localhost:8081"
+    ]
   }
 }

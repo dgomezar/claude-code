@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { CrmConfig, CrmInfo } from '@app-fiere/shared';
+import type { CrmConfig, CrmInfo, FairValidity } from '@app-fiere/shared';
+import { createCampaign } from '../src/lib/campaigns';
 import { callerFromClaims, parseListClaim } from '../src/lib/auth';
 import { loadCrmConfig } from '../src/lib/crmConfig';
 import { syncContact } from '../src/lib/crmSync';
-import type { Repo, StoredContact } from '../src/lib/repo';
+import type { FairsDoc, Repo, StoredContact } from '../src/lib/repo';
 import { HttpError, Service } from '../src/lib/service';
 import { VtigerClient } from '../src/lib/vtigerClient';
 
@@ -20,6 +21,12 @@ class MemRepo implements Repo {
   async setCrm(id: string, crm: CrmInfo) { const c = this.contacts.get(id)!; c.crm = crm; c.serverUpdatedAt = new Date().toISOString(); }
   async getConfig() { return this.config; }
   async putConfig(c: CrmConfig) { this.config = c; }
+  fairs: FairsDoc = { fairs: {}, updatedAt: '' };
+  async getFairs() { return structuredClone(this.fairs); }
+  async putFair(id: string, v: FairValidity | null) {
+    if (v) this.fairs.fairs[id] = v; else delete this.fairs.fairs[id];
+    this.fairs.updatedAt = new Date().toISOString();
+  }
 }
 
 const ID = '0b9f8c1e-2a3b-4c5d-8e9f-0a1b2c3d4e5f';
@@ -35,8 +42,11 @@ const readyValues = {
 function setup() {
   const repo = new MemRepo();
   const queued: string[] = [];
-  const svc = new Service(repo, { enqueueSync: async (id) => { queued.push(id); } });
-  return { repo, queued, svc };
+  const created: string[] = [];
+  const svc = new Service(repo, { enqueueSync: async (id) => { queued.push(id); } }, {
+    async createCampaign(name) { created.push(name); return { id: '1x77', name }; },
+  });
+  return { repo, queued, svc, created };
 }
 
 describe('token Microsoft', () => {
@@ -123,14 +133,17 @@ function fakeVtiger(existing: Record<string, string> = {}) {
         if (params.accessKey !== createHash('md5').update('tokSEGRETO').digest('hex')) {
           return new Response(JSON.stringify({ success: false, error: { code: 'INVALID_USER_CREDENTIALS', message: 'no' } }));
         }
-        return ok({ sessionName: 'sess1' });
+        return ok({ sessionName: 'sess1', userId: '19x12' });
       case 'query': {
         const m = params.query.match(/cf_1542 = '([^']+)'/);
         return ok(m && existing[m[1]] ? [{ id: existing[m[1]] }] : []);
       }
-      case 'create': return ok({ id: '54x999', ...JSON.parse(params.element) });
+      case 'create': return ok({ id: params.elementType === 'Campaigns' ? '1x500' : '54x999', ...JSON.parse(params.element) });
       case 'revise': return ok(JSON.parse(params.element));
-      case 'describe': return ok({ fields: [
+      case 'describe': return ok(params.elementType === 'Campaigns' ? { fields: [
+        { name: 'campaigntype', type: { name: 'picklist', picklistValues: [{ value: 'Fiera' }, { value: 'Webinar' }] } },
+        { name: 'campaignstatus', type: { name: 'picklist', picklistValues: [{ value: 'Planning' }, { value: 'Active' }] } },
+      ] } : { fields: [
         { name: 'cf_1568', type: { name: 'multipicklist', picklistValues: [{ value: 'Pizza' }, { value: 'Gelato' }] } },
         { name: 'bill_country', type: { name: 'picklist', picklistValues: [{ value: '(IT) ITALIA' }, { value: '????' }] } },
         { name: 'cf_1508', type: { name: 'string' } },
@@ -153,6 +166,7 @@ describe('invio a Vtiger', () => {
     expect(create.sessionName).toBe('sess1');
     const el = JSON.parse(create.element);
     expect(el.cf_1508).toBe('Forno Bianchi');
+    expect(el.riferimento).toBe('Forno Bianchi - Host - 2027-01-10');
     expect(el.cf_1542).toBe(ID);
     expect(el.cf_1530).toBe('1');
     expect(repo.contacts.get(ID)!.crm).toMatchObject({ status: 'synced', recordId: '54x999' });
@@ -164,7 +178,9 @@ describe('invio a Vtiger', () => {
     const { vt, calls } = fakeVtiger({ [ID]: '54x123' });
     expect(await syncContact(repo, vt, ID, { importedBy: 'x' })).toBe('updated');
     expect(calls.some((c) => c.operation === 'create')).toBe(false);
-    expect(JSON.parse(calls.find((c) => c.operation === 'revise')!.element).id).toBe('54x123');
+    const revised = JSON.parse(calls.find((c) => c.operation === 'revise')!.element);
+    expect(revised.id).toBe('54x123');
+    expect(revised.riferimento).toBeTruthy();
   });
 
   it('registra l\'errore se Vtiger rifiuta le credenziali', async () => {
@@ -187,5 +203,49 @@ describe('invio a Vtiger', () => {
     const { vt } = fakeVtiger();
     const cfg = await loadCrmConfig(vt, {});
     expect(cfg.picklists).toEqual({ cf_1568: ['Pizza', 'Gelato'], bill_country: ['(IT) ITALIA'] });
+  });
+});
+
+describe('fiere', () => {
+  const cfg: CrmConfig = { picklists: {}, assignees: [], updatedAt: '2026-01-01T00:00:00Z', campaigns: [{ id: '1x10', name: 'Host' }] };
+
+  it('l\'admin imposta il periodo e i telefoni lo ricevono nella configurazione', async () => {
+    const { svc, repo } = setup();
+    repo.config = structuredClone(cfg);
+    await svc.setFairValidity('1x10', { validFrom: '2027-10-15', validTo: '2027-10-19' });
+    const out = await svc.config();
+    expect(out.campaigns[0]).toMatchObject({ validFrom: '2027-10-15', validTo: '2027-10-19' });
+    expect(out.updatedAt > cfg.updatedAt).toBe(true);
+    expect((await svc.me(anna)).configUpdatedAt).toBe(out.updatedAt);
+  });
+
+  it('rifiuta date sbagliate e campagne sconosciute; date vuote tolgono il periodo', async () => {
+    const { svc, repo } = setup();
+    repo.config = structuredClone(cfg);
+    await expect(svc.setFairValidity('1x10', { validFrom: '2027-10-19', validTo: '2027-10-15' })).rejects.toMatchObject({ status: 422 });
+    await expect(svc.setFairValidity('1x99', { validFrom: '2027-10-15', validTo: '2027-10-19' })).rejects.toMatchObject({ status: 404 });
+    await svc.setFairValidity('1x10', { validFrom: '2027-10-15', validTo: '2027-10-19' });
+    await svc.setFairValidity('1x10', {});
+    expect((await svc.config()).campaigns[0].validFrom).toBeUndefined();
+  });
+
+  it('nuova fiera: crea la Campagna in Vtiger e salva il periodo', async () => {
+    const { svc, repo, created } = setup();
+    const f = await svc.createFair({ name: ' Sigep 2027 ', validFrom: '2027-01-17', validTo: '2027-01-21' });
+    expect(created).toEqual(['Sigep 2027']);
+    expect(f).toMatchObject({ id: '1x77', validFrom: '2027-01-17', validTo: '2027-01-21' });
+    expect(repo.fairs.fairs['1x77']).toEqual({ validFrom: '2027-01-17', validTo: '2027-01-21' });
+    await expect(svc.createFair({ name: '', validFrom: '2027-01-17', validTo: '2027-01-21' })).rejects.toMatchObject({ status: 422 });
+  });
+
+  it('crea la Campagna in Vtiger con tipo e stato solo se esistono nel CRM', async () => {
+    const { vt, calls } = fakeVtiger();
+    const r = await createCampaign(vt, { name: 'Sigep 2027', closingDate: '2027-01-21', type: 'Fiera' });
+    expect(r).toEqual({ id: '1x500', name: 'Sigep 2027' });
+    const el = JSON.parse(calls.find((c) => c.operation === 'create')!.element);
+    expect(el).toEqual({ campaignname: 'Sigep 2027', closingdate: '2027-01-21', assigned_user_id: '19x12', campaigntype: 'Fiera', campaignstatus: 'Active' });
+    const { vt: vt2, calls: calls2 } = fakeVtiger();
+    await createCampaign(vt2, { name: 'X', closingDate: '2027-01-21', type: 'Fiera internazionale' });
+    expect(JSON.parse(calls2.find((c) => c.operation === 'create')!.element)).not.toHaveProperty('campaigntype');
   });
 });

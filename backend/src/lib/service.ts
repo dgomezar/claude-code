@@ -1,6 +1,6 @@
 import {
-  computeStats, contactsToCsv, FIELDS, validateContact,
-  type AdminStats, type Contact, type ContactStatus, type ContactValues, type CrmConfig, type Me,
+  computeStats, contactsToCsv, FIELDS, validateContact, validateValidity,
+  type AdminStats, type Campaign, type Contact, type ContactStatus, type ContactValues, type CrmConfig, type Me,
 } from '@app-fiere/shared';
 import type { Caller } from './auth';
 import type { Repo, StoredContact } from './repo';
@@ -8,6 +8,11 @@ import type { Repo, StoredContact } from './repo';
 export interface Queue {
   /** Mette in coda l'invio a Vtiger della scheda. */
   enqueueSync(id: string): Promise<void>;
+}
+
+export interface CampaignCreator {
+  /** Crea la Campagna in Vtiger e aggiorna le liste. */
+  createCampaign(name: string, closingDate: string): Promise<{ id: string; name: string }>;
 }
 
 export class HttpError extends Error {
@@ -45,16 +50,50 @@ export interface AdminFilter {
 }
 
 export class Service {
-  constructor(private repo: Repo, private queue: Queue) {}
+  constructor(private repo: Repo, private queue: Queue, private crm?: CampaignCreator) {}
 
+  /** Liste dal CRM + date di validità delle fiere decise dall'admin. */
   async config(): Promise<CrmConfig> {
-    return (await this.repo.getConfig()) ?? EMPTY_CONFIG;
+    const [cfg, { fairs, updatedAt }] = await Promise.all([this.repo.getConfig(), this.repo.getFairs()]);
+    const base = cfg ?? EMPTY_CONFIG;
+    return {
+      ...base,
+      campaigns: base.campaigns.map((c) => (fairs[c.id] ? { ...c, ...fairs[c.id] } : c)),
+      updatedAt: updatedAt > base.updatedAt ? updatedAt : base.updatedAt,
+    };
   }
 
   async me(caller: Caller): Promise<Me> {
     const cfg = await this.config();
     const user = cfg.assignees.find((a) => a.kind === 'user' && a.email === caller.email);
-    return { email: caller.email, name: caller.name, isAdmin: caller.isAdmin, crmUserId: user?.id };
+    return { email: caller.email, name: caller.name, isAdmin: caller.isAdmin, crmUserId: user?.id, configUpdatedAt: cfg.updatedAt };
+  }
+
+  /** L'admin imposta (o toglie, con date vuote) il periodo "dal – al" di una Campagna esistente. */
+  async setFairValidity(id: string, body: any): Promise<Campaign> {
+    const cfg = await this.config();
+    const campaign = cfg.campaigns.find((c) => c.id === id);
+    if (!campaign) throw new HttpError(404, 'campaign_not_found');
+    if (!body?.validFrom && !body?.validTo) {
+      await this.repo.putFair(id, null);
+      return { ...campaign, validFrom: undefined, validTo: undefined };
+    }
+    const err = validateValidity(body.validFrom, body.validTo);
+    if (err) throw new HttpError(422, 'validation', { validTo: err });
+    await this.repo.putFair(id, { validFrom: body.validFrom, validTo: body.validTo });
+    return { ...campaign, validFrom: body.validFrom, validTo: body.validTo };
+  }
+
+  /** Nuova fiera: crea la Campagna in Vtiger (chiusura = ultimo giorno) e ne salva il periodo. */
+  async createFair(body: any): Promise<Campaign> {
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 200) : '';
+    if (!name) throw new HttpError(422, 'validation', { name: 'required' });
+    const err = validateValidity(body.validFrom, body.validTo);
+    if (err) throw new HttpError(422, 'validation', { validTo: err });
+    if (!this.crm) throw new HttpError(503, 'crm_unavailable');
+    const created = await this.crm.createCampaign(name, body.validTo);
+    await this.repo.putFair(created.id, { validFrom: body.validFrom, validTo: body.validTo });
+    return { id: created.id, name: created.name, closingDate: body.validTo, validFrom: body.validFrom, validTo: body.validTo };
   }
 
   async listMine(caller: Caller, since?: string): Promise<StoredContact[]> {

@@ -1,5 +1,5 @@
 import {
-  mergeRemote, newerFirst, type Contact, type CrmConfig, type LocalContact,
+  autoFair, mergeRemote, newerFirst, todayIso, type Campaign, type Contact, type CrmConfig, type FairValidity, type LocalContact,
 } from '@app-fiere/shared';
 import NetInfo from '@react-native-community/netinfo';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -13,7 +13,8 @@ import { AuthExpiredError } from './tokens';
 export interface Settings {
   /** null = lingua del telefono */
   language: Language | null;
-  activeCampaignId: string | null;
+  /** Fiera scelta a mano: vale solo per il giorno in cui è stata scelta, poi si torna alla scelta automatica. */
+  manualFair: { id: string; day: string } | null;
 }
 
 export interface SyncState {
@@ -37,6 +38,15 @@ interface DataState {
   deleteContact(id: string): Promise<boolean>;
   syncNow(): Promise<void>;
   updateSettings(patch: Partial<Settings>): Promise<void>;
+  /** Fiera attiva: quella scelta a mano oggi, altrimenti quella in corso secondo le date. */
+  activeFair: Campaign | undefined;
+  activeFairAuto: boolean;
+  /** null = torna alla scelta automatica. */
+  chooseFair(id: string | null): Promise<void>;
+  /** Solo admin: periodo "dal – al" di una fiera (null = togli date). */
+  setFairValidity(id: string, v: FairValidity | null): Promise<void>;
+  /** Solo admin: crea la fiera (e la Campagna in Vtiger). */
+  createFair(name: string, v: FairValidity): Promise<Campaign>;
 }
 
 interface Meta {
@@ -46,18 +56,27 @@ interface Meta {
 
 const DataContext = createContext<DataState | null>(null);
 
-const DEMO_CONFIG: CrmConfig = {
-  picklists: {},
-  campaigns: [
-    { id: 'demo-1', name: 'Fiera demo 1', type: 'Fiera' },
-    { id: 'demo-2', name: 'Fiera demo 2', type: 'Fiera' },
-  ],
-  assignees: [{ id: 'demo-user', name: 'Demo', kind: 'user' }],
-  updatedAt: '',
-};
+function addDays(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return todayIso(d);
+}
+
+/** Fiere di prova: la prima è in corso oggi, la seconda inizia tra un mese. */
+function demoConfig(): CrmConfig {
+  return {
+    picklists: {},
+    campaigns: [
+      { id: 'demo-1', name: 'Fiera demo 1', type: 'Fiera', validFrom: addDays(-1), validTo: addDays(2) },
+      { id: 'demo-2', name: 'Fiera demo 2', type: 'Fiera', validFrom: addDays(30), validTo: addDays(33) },
+      { id: 'demo-3', name: 'Fiera demo 3 (senza date)', type: 'Fiera' },
+    ],
+    assignees: [{ id: 'demo-user', name: 'Demo', kind: 'user' }],
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 const SYNC_INTERVAL_MS = 2 * 60_000;
-const CONFIG_MAX_AGE_MS = 60 * 60_000;
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const { session, updateSession } = useAuth();
@@ -67,7 +86,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [contacts, setContacts] = useState<LocalContact[]>([]);
   const [config, setConfig] = useState<CrmConfig | null>(null);
-  const [settings, setSettings] = useState<Settings>({ language: null, activeCampaignId: null });
+  const [settings, setSettings] = useState<Settings>({ language: null, manualFair: null });
+  const [today, setToday] = useState(todayIso());
   const [sync, setSync] = useState<SyncState>({ online: true, syncing: false, needsReauth: false });
 
   const map = useRef(new Map<string, LocalContact>());
@@ -118,9 +138,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       map.current = next;
       meta.current = rawMeta ? JSON.parse(rawMeta) : {};
-      setConfig(demo ? DEMO_CONFIG : rawCfg ? JSON.parse(rawCfg) : null);
+      const rawDemo = demo ? await kv.get('demoConfig') : null;
+      setConfig(demo ? (rawDemo ? JSON.parse(rawDemo) : demoConfig()) : rawCfg ? JSON.parse(rawCfg) : null);
       if (rawSettings) {
-        const s = JSON.parse(rawSettings) as Settings;
+        const s = { language: null, manualFair: null, ...JSON.parse(rawSettings) } as Settings;
         setSettings(s);
         i18n.changeLanguage(s.language ?? deviceLanguage());
       }
@@ -137,12 +158,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
     syncing.current = true;
     setSync((s) => ({ ...s, syncing: true, error: undefined }));
     try {
-      // 1. Utente e liste dal CRM (al massimo una volta l'ora, o se mancano).
+      // 1. Utente; liste e fiere si riscaricano solo se sono cambiate sul server.
       const me = await api.me();
       await updateSession(me);
       const cfgRaw = await kv.get('crmConfig');
-      const cfgAge = cfgRaw ? Date.now() - Date.parse(JSON.parse(cfgRaw).updatedAt || 0) : Infinity;
-      if (!cfgRaw || cfgAge > CONFIG_MAX_AGE_MS) {
+      const cachedAt = cfgRaw ? (JSON.parse(cfgRaw) as CrmConfig).updatedAt : '';
+      if (!cfgRaw || !me.configUpdatedAt || me.configUpdatedAt !== cachedAt) {
         const cfg = await api.config();
         if (cfg.updatedAt) {
           setConfig(cfg);
@@ -240,12 +261,66 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const getContact = useCallback((id: string) => map.current.get(id), []);
 
+  // Il giorno cambia anche con l'app aperta (es. a mezzanotte, o il mattino dopo): ricalcola la fiera attiva.
+  useEffect(() => {
+    const timer = setInterval(() => setToday(todayIso()), 60_000);
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && setToday(todayIso()));
+    return () => { clearInterval(timer); sub.remove(); };
+  }, []);
+
+  const campaigns = config?.campaigns ?? [];
+  const manual = settings.manualFair?.day === today ? campaigns.find((c) => c.id === settings.manualFair!.id) : undefined;
+  const activeFair = manual ?? autoFair(campaigns, today);
+  const activeFairAuto = !manual;
+
+  const chooseFair = useCallback(async (id: string | null) => {
+    await updateSettings({ manualFair: id ? { id, day: todayIso() } : null });
+  }, [updateSettings]);
+
+  const saveDemoConfig = useCallback(async (cfg: CrmConfig) => {
+    setConfig(cfg);
+    await kv.set('demoConfig', JSON.stringify(cfg));
+  }, []);
+
+  const refreshConfig = useCallback(async () => {
+    const cfg = await api.config();
+    setConfig(cfg);
+    await kv.set('crmConfig', JSON.stringify(cfg));
+  }, []);
+
+  const setFairValidity = useCallback(async (id: string, v: FairValidity | null) => {
+    if (demo) {
+      if (!config) return;
+      await saveDemoConfig({
+        ...config,
+        updatedAt: new Date().toISOString(),
+        campaigns: config.campaigns.map((c) => (c.id === id ? { ...c, validFrom: v?.validFrom, validTo: v?.validTo } : c)),
+      });
+      return;
+    }
+    await api.admin.setFair(id, v ?? {});
+    await refreshConfig();
+  }, [demo, config, saveDemoConfig, refreshConfig]);
+
+  const createFair = useCallback(async (name: string, v: FairValidity) => {
+    if (demo) {
+      const c: Campaign = { id: `demo-${Date.now()}`, name, type: 'Fiera', closingDate: v.validTo, ...v };
+      await saveDemoConfig({ ...(config ?? demoConfig()), updatedAt: new Date().toISOString(), campaigns: [...(config?.campaigns ?? []), c] });
+      return c;
+    }
+    const c = await api.admin.createFair({ name, ...v });
+    await refreshConfig();
+    return c;
+  }, [demo, config, saveDemoConfig, refreshConfig]);
+
   const pendingCount = contacts.filter((c) => c.dirty).length + [...map.current.values()].filter((c) => c.pendingDelete).length;
 
   const value = useMemo<DataState>(() => ({
     loaded, contacts, config, settings, sync, pendingCount,
     getContact, saveContact, deleteContact, syncNow, updateSettings,
-  }), [loaded, contacts, config, settings, sync, pendingCount, getContact, saveContact, deleteContact, syncNow, updateSettings]);
+    activeFair, activeFairAuto, chooseFair, setFairValidity, createFair,
+  }), [loaded, contacts, config, settings, sync, pendingCount, getContact, saveContact, deleteContact, syncNow, updateSettings,
+    activeFair, activeFairAuto, chooseFair, setFairValidity, createFair]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

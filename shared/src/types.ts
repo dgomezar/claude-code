@@ -37,6 +37,15 @@ export interface Campaign {
   type?: string;
   status?: string;
   closingDate?: string;
+  /** Validità della fiera (AAAA-MM-GG, inclusi), impostata dall'admin: in quei giorni è la fiera attiva sui telefoni. */
+  validFrom?: string;
+  validTo?: string;
+}
+
+/** Date di validità di una fiera, salvate nel backend (non in Vtiger). */
+export interface FairValidity {
+  validFrom: string;
+  validTo: string;
 }
 
 export interface Assignee {
@@ -62,6 +71,8 @@ export interface Me {
   isAdmin: boolean;
   /** Id Vtiger dell'utente con la stessa email, se esiste. */
   crmUserId?: string;
+  /** Data dell'ultima modifica a liste/fiere: se cambia, il telefono riscarica la configurazione. */
+  configUpdatedAt?: string;
 }
 
 export interface ContactsPage {

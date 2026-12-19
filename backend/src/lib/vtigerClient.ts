@@ -19,6 +19,8 @@ type Fetch = typeof fetch;
 /** Client minimo per il webservice REST di Vtiger (webservice.php). */
 export class VtigerClient {
   private session?: string;
+  /** Id webservice dell'utente Vtiger usato dall'app (es. "19x12"). */
+  userId?: string;
 
   constructor(private creds: VtigerCredentials, private fetchFn: Fetch = fetch, private timeoutMs = 15000) {}
 
@@ -46,11 +48,16 @@ export class VtigerClient {
     return json.result;
   }
 
+  async ensureLogin(): Promise<void> {
+    if (!this.session) await this.login();
+  }
+
   async login(): Promise<void> {
     const { token } = await this.call('GET', { operation: 'getchallenge', username: this.creds.username });
     const accessKey = createHash('md5').update(token + this.creds.accessKey).digest('hex');
     const result = await this.call('POST', { operation: 'login', username: this.creds.username, accessKey });
     this.session = result.sessionName;
+    this.userId = result.userId;
   }
 
   /** Esegue una chiamata autenticata; se la sessione è scaduta rifà il login una volta. */

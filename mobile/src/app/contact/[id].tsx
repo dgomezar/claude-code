@@ -1,5 +1,5 @@
 import {
-  FIELDS, newContactValues, SECTIONS, stateAfterCountryChange, validateContact,
+  buildRiferimento, FIELDS, newContactValues, SECTIONS, stateAfterCountryChange, validateContact,
   type Contact, type ContactStatus, type ContactValues, type FieldValue,
 } from '@app-fiere/shared';
 import { randomUUID } from 'expo-crypto';
@@ -15,6 +15,7 @@ import { useAuth } from '../../lib/auth';
 import { confirm, notify } from '../../lib/confirm';
 import { useData } from '../../lib/data';
 import { formatDateTime } from '../../lib/format';
+import { PRIVACY_TEXT_IS_PLACEHOLDER } from '../../lib/appConfig';
 import { colors, space } from '../../lib/theme';
 
 export default function ContactForm() {
@@ -22,14 +23,14 @@ export default function ContactForm() {
   const isNew = id === 'new';
   const { t, i18n } = useTranslation();
   const { session } = useAuth();
-  const { getContact, saveContact, deleteContact, config, settings, loaded } = useData();
+  const { getContact, saveContact, deleteContact, config, loaded, activeFair } = useData();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
 
   const existing = isNew ? undefined : getContact(id);
   const contactId = useRef(isNew ? randomUUID() : id).current;
   const [values, setValues] = useState<ContactValues>(() => existing?.values ?? newContactValues({
-    campaignId: settings.activeCampaignId ?? undefined,
+    campaignId: activeFair?.id,
     assigneeId: session?.crmUserId,
   }));
   const [changed, setChanged] = useState(false);
@@ -111,6 +112,8 @@ export default function ContactForm() {
   }
 
   const missing = Object.keys(readyErrors).length;
+  const campaignName = config?.campaigns.find((c) => c.id === values.campaign)?.name ?? existing?.campaignName;
+  const reference = buildRiferimento({ id: contactId, values, campaignName });
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
@@ -132,12 +135,20 @@ export default function ContactForm() {
                 <View style={s.privacy}>
                   <Text style={s.privacyTitle}>{t('form.privacyTitle')}</Text>
                   <Text style={s.privacyText}>{t('form.privacyText')}</Text>
+                  {PRIVACY_TEXT_IS_PLACEHOLDER ? <Text style={s.placeholderAlert}>{t('form.privacyPlaceholder')}</Text> : null}
                 </View>
               ) : null}
               {section === 'info' && (config?.campaigns.length ?? 0) === 0 ? <Banner text={t('form.noFairs')} tone="warning" /> : null}
               {FIELDS.filter((f) => f.section === section).map((f) => (
                 <FieldInput key={f.key} field={f} values={values} config={config} error={errors[f.key]} onChange={onChange} />
               ))}
+              {section === 'crm' ? (
+                <View style={{ gap: 4 }}>
+                  <Text style={s.refLabel}>{t('form.reference')}</Text>
+                  <Text style={s.refValue} selectable>{reference || '—'}</Text>
+                  <Text style={s.meta}>{t('form.referenceHint')}</Text>
+                </View>
+              ) : null}
             </Card>
           </View>
         ))}
@@ -170,6 +181,9 @@ const s = StyleSheet.create({
   privacy: { backgroundColor: colors.infoSoft, borderRadius: 10, padding: space.md, gap: 4 },
   privacyTitle: { fontWeight: '700', color: colors.info },
   privacyText: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  placeholderAlert: { marginTop: 6, backgroundColor: colors.danger, color: '#fff', fontWeight: '700', fontSize: 13, padding: 8, borderRadius: 6, overflow: 'hidden' },
+  refLabel: { fontSize: 14, fontWeight: '600', color: colors.muted },
+  refValue: { fontSize: 16, color: colors.text, backgroundColor: '#F0F1F4', borderRadius: 10, padding: 12 },
   bar: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card, paddingTop: space.md,
     paddingHorizontal: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, gap: space.sm,

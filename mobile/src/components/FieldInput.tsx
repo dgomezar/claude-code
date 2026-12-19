@@ -1,10 +1,10 @@
 import {
-  getOptions, todayIso, toggleMulti, type ContactValues, type CrmConfig, type FieldDef, type FieldValue, type ValidationError,
+  getOptions, sortFairs, todayIso, toggleMulti, type ContactValues, type CrmConfig, type FieldDef, type FieldValue, type ValidationError,
 } from '@app-fiere/shared';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
-import { optionLabel } from '../lib/format';
+import { fairLabel, optionLabel } from '../lib/format';
 import { colors, radius, space } from '../lib/theme';
 import { PickerModal, type PickerOption } from './PickerModal';
 import { Chip } from './ui';
@@ -31,8 +31,10 @@ function FieldInputImpl({ field, values, config, error, onChange }: Props) {
 
   const options: PickerOption[] = useMemo(() => {
     let raw: string[];
-    if (field.type === 'campaign') raw = (config?.campaigns ?? []).map((c) => c.id);
-    else if (field.type === 'assignee') raw = (config?.assignees ?? []).map((a) => a.id);
+    if (field.type === 'campaign') {
+      return sortFairs(config?.campaigns ?? []).map((c) => ({ value: c.id, label: fairLabel(c, lang) }));
+    }
+    if (field.type === 'assignee') raw = (config?.assignees ?? []).map((a) => a.id);
     else raw = getOptions(field, config, values);
     const opts = raw.map((v) => ({ value: v, label: optionLabel(field, v, t, lang, config) }));
     if (field.type === 'country') opts.sort((a, b) => a.label.localeCompare(b.label, lang));

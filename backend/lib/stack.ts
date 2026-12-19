@@ -115,6 +115,7 @@ export class AppFiereStack extends cdk.Stack {
         VTIGER_SECRET_ARN: vtigerSecret.secretArn,
         RIFERIMENTO_TEMPLATE: String(ctx('riferimentoTemplate') ?? ''),
         CAMPAIGN_WHERE: String(ctx('campaignWhere') ?? ''),
+        NEW_CAMPAIGN_TYPE: String(ctx('newCampaignType') ?? ''),
       },
     });
     contacts.grantReadWriteData(worker);
@@ -187,6 +188,8 @@ export class AppFiereStack extends cdk.Stack {
       ['/admin/export', apigw.HttpMethod.GET],
       ['/admin/contacts/{id}/resync', apigw.HttpMethod.POST],
       ['/admin/refresh-config', apigw.HttpMethod.POST],
+      ['/admin/fairs', apigw.HttpMethod.POST],
+      ['/admin/fairs/{id}', apigw.HttpMethod.PUT],
     ];
     for (const [p, m] of routes) httpApi.addRoutes({ path: p, methods: [m], integration, authorizer });
     httpApi.defaultStage?.node.defaultChild && (httpApi.defaultStage.node.defaultChild as apigw.CfnStage).addPropertyOverride(

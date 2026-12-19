@@ -1,6 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import type { Contact, CrmConfig, CrmInfo } from '@app-fiere/shared';
+import type { Contact, CrmConfig, CrmInfo, FairValidity } from '@app-fiere/shared';
 
 /** Scheda salvata: in più l'ora dell'ultima modifica lato server, usata per la sincronizzazione. */
 export type StoredContact = Contact & { serverUpdatedAt: string };
@@ -13,6 +13,14 @@ export interface Repo {
   setCrm(id: string, crm: CrmInfo): Promise<void>;
   getConfig(): Promise<CrmConfig | undefined>;
   putConfig(cfg: CrmConfig): Promise<void>;
+  getFairs(): Promise<FairsDoc>;
+  /** null = toglie le date. */
+  putFair(id: string, v: FairValidity | null): Promise<void>;
+}
+
+export interface FairsDoc {
+  fairs: Record<string, FairValidity>;
+  updatedAt: string;
 }
 
 export class DynamoRepo implements Repo {
@@ -74,5 +82,28 @@ export class DynamoRepo implements Repo {
 
   async putConfig(config: CrmConfig) {
     await this.doc.send(new PutCommand({ TableName: this.metaTable, Item: { pk: 'crmConfig', config } }));
+  }
+
+  async getFairs(): Promise<FairsDoc> {
+    const r = await this.doc.send(new GetCommand({ TableName: this.metaTable, Key: { pk: 'fairs' } }));
+    return { fairs: r.Item?.fairs ?? {}, updatedAt: r.Item?.updatedAt ?? '' };
+  }
+
+  async putFair(id: string, v: FairValidity | null) {
+    const now = new Date().toISOString();
+    // Un solo documento con tutte le fiere: si crea se manca, poi si aggiorna la singola voce.
+    await this.doc.send(new UpdateCommand({
+      TableName: this.metaTable,
+      Key: { pk: 'fairs' },
+      UpdateExpression: 'SET fairs = if_not_exists(fairs, :empty), updatedAt = :t',
+      ExpressionAttributeValues: { ':empty': {}, ':t': now },
+    }));
+    await this.doc.send(new UpdateCommand({
+      TableName: this.metaTable,
+      Key: { pk: 'fairs' },
+      UpdateExpression: v ? 'SET fairs.#id = :v' : 'REMOVE fairs.#id',
+      ExpressionAttributeNames: { '#id': id },
+      ExpressionAttributeValues: v ? { ':v': v } : undefined,
+    }));
   }
 }

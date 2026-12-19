@@ -1,4 +1,4 @@
-import type { AdminStats, Contact, ContactsPage, CrmConfig, Me } from '@app-fiere/shared';
+import type { AdminStats, Campaign, Contact, ContactsPage, CrmConfig, FairValidity, Me } from '@app-fiere/shared';
 import { env } from './env';
 import { AuthExpiredError, getAccessToken } from './tokens';
 
@@ -44,5 +44,7 @@ export const api = {
     exportCsv: (q: AdminQuery) => request<string>('GET', '/admin/export' + qs({ ...q }), undefined, true),
     resync: (id: string) => request<{ ok: true }>('POST', `/admin/contacts/${id}/resync`),
     refreshConfig: () => request<{ ok: true }>('POST', '/admin/refresh-config'),
+    createFair: (body: { name: string } & FairValidity) => request<Campaign>('POST', '/admin/fairs', body),
+    setFair: (id: string, body: Partial<FairValidity>) => request<Campaign>('PUT', `/admin/fairs/${encodeURIComponent(id)}`, body),
   },
 };

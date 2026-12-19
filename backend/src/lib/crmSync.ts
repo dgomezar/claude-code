@@ -26,9 +26,7 @@ export async function syncContact(repo: Repo, vt: VtigerClient, id: string, opts
     }
     let result: 'created' | 'updated';
     if (recordId) {
-      // In aggiornamento non si reinvia "Riferimento": resta quello assegnato alla creazione.
-      const { riferimento: _r, ...rest } = rec;
-      await vt.revise({ ...rest, id: recordId });
+      await vt.revise({ ...rec, id: recordId });
       result = 'updated';
     } else {
       const created = await vt.create(VTIGER_MODULE, rec);

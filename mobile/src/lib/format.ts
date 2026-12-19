@@ -46,3 +46,24 @@ export function formatDate(isoDate: string | undefined, lang: string): string {
   if (!y || !m || !d) return isoDate;
   return new Date(y, m - 1, d).toLocaleDateString(lang, { day: '2-digit', month: 'short', year: 'numeric' });
 }
+
+/** Periodo compatto, es. "15–19 ott 2027" o "30 dic 2026 – 2 gen 2027". */
+export function formatRange(from: string | undefined, to: string | undefined, lang: string): string {
+  if (!from || !to) return '';
+  const d = (iso: string) => {
+    const [y, m, day] = iso.split('-').map(Number);
+    return new Date(y, m - 1, day);
+  };
+  const a = d(from), b = d(to);
+  if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) {
+    if (a.getDate() === b.getDate()) return b.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
+    return `${a.getDate()}–${b.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  }
+  return `${a.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: a.getFullYear() === b.getFullYear() ? undefined : 'numeric' })} – ${b.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
+/** Nome della fiera con il periodo, per i selettori. */
+export function fairLabel(c: { name: string; validFrom?: string; validTo?: string }, lang: string): string {
+  const r = formatRange(c.validFrom, c.validTo, lang);
+  return r ? `${c.name} · ${r}` : c.name;
+}
