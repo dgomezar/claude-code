@@ -98,18 +98,6 @@ export class Service {
     return { contact, applied: true };
   }
 
-  /** Elimina una scheda non ancora esportata. Resta un segnaposto vuoto per avvisare gli altri dispositivi. */
-  async remove(caller: Caller, id: string): Promise<StoredContact> {
-    const existing = await this.repo.getContact(id);
-    if (!existing) throw new HttpError(404, 'not_found');
-    if (existing.ownerEmail !== caller.email && !caller.isAdmin) throw new HttpError(403, 'forbidden');
-    if (existing.exportedAt) throw new HttpError(409, 'already_exported');
-    const now = new Date().toISOString();
-    const tomb: StoredContact = { ...existing, values: {}, deleted: true, updatedAt: now, serverUpdatedAt: now };
-    await this.repo.putContact(tomb);
-    return tomb;
-  }
-
   async adminList(f: AdminFilter): Promise<Contact[]> {
     const q = f.q?.trim().toLowerCase();
     return (await this.repo.listAll())

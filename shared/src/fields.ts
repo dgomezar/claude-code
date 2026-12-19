@@ -29,6 +29,8 @@ export interface FieldDef {
   featured?: string[];
   /** Si possono aggiungere nomi che non sono nell'elenco. */
   allowCustom?: boolean;
+  /** Non compare nel modulo: ha un valore predefinito e va comunque nel CSV. */
+  hidden?: boolean;
 }
 
 export const SECTIONS: SectionKey[] = ['info', 'registry', 'actions', 'customer'];
@@ -63,7 +65,7 @@ export const FIELDS: FieldDef[] = [
   { key: 'sendInfo', vtiger: 'cf_1536', type: 'checkbox', section: 'actions' },
   { key: 'roadToSmartBaking', vtiger: 'cf_1631', type: 'checkbox', section: 'actions' },
   { key: 'notes', vtiger: 'cf_1527', type: 'textarea', section: 'actions' },
-  { key: 'fairStatus', vtiger: 'cf_1540', type: 'select', section: 'actions', options: FAIR_STATUS, translatedOptions: true },
+  { key: 'fairStatus', vtiger: 'cf_1540', type: 'select', section: 'actions', options: FAIR_STATUS, translatedOptions: true, hidden: true },
 
   // 4. Scheda cliente
   { key: 'sectors', vtiger: 'cf_1568', type: 'multiselect', section: 'customer', options: SECTORS, translatedOptions: true },

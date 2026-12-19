@@ -24,7 +24,7 @@ export default function ContactForm() {
   const isNew = id === 'new';
   const { t, i18n } = useTranslation();
   const { session } = useAuth();
-  const { getContact, saveContact, deleteContact, config, loaded, activeFair } = useData();
+  const { getContact, saveContact, config, loaded, activeFair } = useData();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
 
@@ -99,17 +99,6 @@ export default function ContactForm() {
     router.back();
   }
 
-  async function remove() {
-    const ok = await confirm(t('form.deleteTitle'), t('form.deleteBody'), t('common.delete'), t('common.cancel'), true);
-    if (!ok) return;
-    if (!(await deleteContact(contactId))) {
-      notify(t('form.cannotDelete'));
-      return;
-    }
-    leaving.current = true;
-    router.back();
-  }
-
   if (!isNew && loaded && !existing) {
     return <Banner text="404" tone="danger" />;
   }
@@ -142,7 +131,7 @@ export default function ContactForm() {
                 </View>
               ) : null}
               {section === 'info' && (config?.campaigns.length ?? 0) === 0 ? <Banner text={t('form.noFairs')} tone="warning" /> : null}
-              {FIELDS.filter((f) => f.section === section).map((f) => (
+              {FIELDS.filter((f) => f.section === section && !f.hidden).map((f) => (
                 <FieldInput key={f.key} field={f} values={values} config={config} error={errors[f.key]} onChange={onChange} />
               ))}
               {section === 'info' ? (
@@ -157,8 +146,6 @@ export default function ContactForm() {
           <Text style={s.refValue} selectable>{reference || '—'}</Text>
           <Text style={s.meta}>{t('form.referenceHint')}</Text>
         </Card>
-
-        {existing && !existing.exportedAt ? <Button title={t('common.delete')} variant="danger" onPress={remove} /> : null}
       </ScrollView>
 
       <View style={[s.bar, { paddingBottom: insets.bottom + space.md }]}>

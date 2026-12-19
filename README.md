@@ -30,7 +30,8 @@ Lingue: italiano, inglese, spagnolo. Accesso con l'account Microsoft 365 azienda
 - Funziona offline: le schede restano sul telefono e partono appena torna la rete.
   La sincronizzazione avviene all'avvio, al ritorno in app e ogni 2 minuti.
 - Elenco con ricerca e filtri, con lo stato di ogni scheda: Bozza / Completa, e Da esportare / Esportata / Modificata dopo l'export.
-  Si può modificare una scheda anche dopo. Una scheda già esportata non si può più eliminare dall'app.
+  Si può modificare una scheda anche dopo, ma non eliminarla: le schede restano sempre nel cloud.
+- **Stato fiera** non compare nel modulo: nel CSV vale sempre `Da Gestire`.
 - **Data** con calendario: è già impostata a oggi e si cambia toccandola.
 - **Categoria**: le più usate (.004, .009, .011 B2B, .013) sono in cima alla lista. Si cambiano in `featured` in `shared/src/fields.ts`.
 - **Competitor** e **Brand non competitor**: se un nome non è nell'elenco, lo si scrive nella ricerca e si tocca "Aggiungi".
