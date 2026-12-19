@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FairsAdmin } from '../../components/FairsAdmin';
+import { UsersAdmin } from '../../components/UsersAdmin';
 import { PickerModal } from '../../components/PickerModal';
 import { StatusBadges } from '../../components/StatusBadges';
 import { Banner, Button, Card, Segmented } from '../../components/ui';
@@ -17,7 +18,7 @@ import { countryLabel, formatDate, optionLabel } from '../../lib/format';
 import { saveCsv } from '../../lib/saveCsv';
 import { colors, radius, space } from '../../lib/theme';
 
-type Tab = 'summary' | 'contacts' | 'fairs';
+type Tab = 'summary' | 'contacts' | 'users' | 'fairs';
 type Delivery = 'download' | 'email';
 
 export default function Admin() {
@@ -131,7 +132,7 @@ export default function Admin() {
         <Button title={t('admin.exportPending', { count: pendingCount })} onPress={() => exportCsv('pending')} loading={exporting} style={{ flexGrow: 1 }} />
         <Button title={t('admin.exportAll')} variant="secondary" onPress={() => exportCsv('all')} disabled={exporting} style={{ flexGrow: 1 }} />
       </View>
-      <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'summary', label: t('admin.summary') }, { value: 'contacts', label: t('admin.contacts') }, { value: 'fairs', label: t('admin.fairs') }]} />
+      <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'summary', label: t('admin.summary') }, { value: 'contacts', label: t('admin.contacts') }, { value: 'users', label: t('admin.users') }, { value: 'fairs', label: t('admin.fairs') }]} />
       {error ? <Banner text={error} tone="danger" action={t('common.retry')} onAction={load} /> : null}
     </View>
   );
@@ -147,6 +148,16 @@ export default function Admin() {
       onClose={() => setFairOpen(false)}
     />
   );
+
+  if (tab === 'users') {
+    return (
+      <ScrollView contentContainerStyle={s.content}>
+        {header}
+        <UsersAdmin campaign={campaign} />
+        {fairPicker}
+      </ScrollView>
+    );
+  }
 
   if (tab === 'fairs') {
     return (

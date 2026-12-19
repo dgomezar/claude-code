@@ -1,5 +1,5 @@
 import {
-  autoFair, mergeRemote, newerFirst, todayIso, type AppConfig, type Campaign, type Contact, type FairValidity, type LocalContact,
+  autoFair, goalFor, mergeRemote, newerFirst, todayIso, type AppConfig, type Goals, type Progress, type Campaign, type Contact, type FairValidity, type LocalContact,
 } from '@app-fiere/shared';
 import NetInfo from '@react-native-community/netinfo';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -47,6 +47,12 @@ interface DataState {
   deleteFair(id: string): Promise<void>;
   /** Solo modalità demo: segna come esportate le schede finite nel CSV (online lo fa il server). */
   markExportedLocal(ids: string[]): Promise<void>;
+  /** Obiettivo di oggi e schede degli altri (ultimo dato ricevuto dal server; in demo simulato). */
+  progress: Progress | null;
+  /** Solo modalità demo: obiettivi salvati sul dispositivo. */
+  demoGoals: Goals;
+  /** Solo admin: imposta un obiettivo ('*' = generale; null = torna al generale). */
+  setGoal(email: string, goal: number | null): Promise<Goals>;
 }
 
 interface Meta {
@@ -75,6 +81,10 @@ function demoConfig(): AppConfig {
 
 const SYNC_INTERVAL_MS = 2 * 60_000;
 
+/** In demo: obiettivo generale di 10 schede e tre colleghi simulati per la classifica. */
+const DEMO_GOALS: Goals = { default: 10, byEmail: {} };
+const DEMO_OTHERS = [12, 7, 3];
+
 export function DataProvider({ children }: { children: ReactNode }) {
   const { session, updateSession } = useAuth();
   const demo = !!session?.demo;
@@ -82,6 +92,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const [loaded, setLoaded] = useState(false);
   const [contacts, setContacts] = useState<LocalContact[]>([]);
+  const [progressCache, setProgressCache] = useState<Progress | null>(null);
+  const [demoGoals, setDemoGoals] = useState<Goals>(DEMO_GOALS);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [settings, setSettings] = useState<Settings>({ language: null, manualFair: null });
   const [today, setToday] = useState(todayIso());
@@ -132,10 +144,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const rawMeta = await kv.get(prefix + 'meta');
       const rawCfg = await kv.get('crmConfig');
       const rawSettings = await kv.get('settings');
+      const rawProgress = await kv.get(prefix + 'progress');
+      const rawGoals = demo ? await kv.get('demoGoals') : null;
       if (cancelled) return;
       map.current = next;
       meta.current = rawMeta ? JSON.parse(rawMeta) : {};
       const rawDemo = demo ? await kv.get('demoConfig') : null;
+      setProgressCache(rawProgress ? JSON.parse(rawProgress) : null);
+      setDemoGoals(rawGoals ? JSON.parse(rawGoals) : DEMO_GOALS);
       setConfig(demo ? (rawDemo ? JSON.parse(rawDemo) : demoConfig()) : rawCfg ? JSON.parse(rawCfg) : null);
       if (rawSettings) {
         const s = { language: null, manualFair: null, ...JSON.parse(rawSettings) } as Settings;
@@ -186,6 +202,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if (merged) await putLocal(merged);
         else await removeLocal(remote.id);
       }
+      // 4. Obiettivo e classifica di oggi (se non arriva, resta l'ultimo dato).
+      try {
+        const pr = await api.progress(todayIso());
+        setProgressCache(pr);
+        await kv.set(prefix + 'progress', JSON.stringify(pr));
+      } catch { /* non blocca la sincronizzazione */ }
       const now = new Date().toISOString();
       await saveMeta({ lastServerTime: page.serverTime, lastSyncAt: now });
       setSync((s) => ({ ...s, syncing: false, lastSyncAt: now, needsReauth: false }));
@@ -304,14 +326,38 @@ export function DataProvider({ children }: { children: ReactNode }) {
     publish();
   }, [putLocal, publish]);
 
+  const setGoal = useCallback(async (email: string, goal: number | null) => {
+    if (demo) {
+      const next: Goals = { default: demoGoals.default, byEmail: { ...demoGoals.byEmail } };
+      if (email === '*') next.default = goal ?? 0;
+      else if (goal === null) delete next.byEmail[email.toLowerCase()];
+      else next.byEmail[email.toLowerCase()] = goal;
+      setDemoGoals(next);
+      await kv.set('demoGoals', JSON.stringify(next));
+      return next;
+    }
+    const goals = await api.admin.setGoal(email, goal);
+    setTimeout(syncNow, 300);
+    return goals;
+  }, [demo, demoGoals, syncNow]);
+
+  const progress = useMemo<Progress | null>(() => {
+    if (!session) return null;
+    const day = todayIso();
+    if (demo) return { day, goal: goalFor(demoGoals, session.email), mine: 0, others: DEMO_OTHERS };
+    if (!progressCache) return null;
+    // Dati di un altro giorno: vale ancora l'obiettivo, non la classifica.
+    return progressCache.day === day ? progressCache : { ...progressCache, day, mine: 0, others: [] };
+  }, [session, demo, demoGoals, progressCache]);
+
   const pendingCount = contacts.filter((c) => c.dirty).length + [...map.current.values()].filter((c) => c.pendingDelete).length;
 
   const value = useMemo<DataState>(() => ({
     loaded, contacts, config, settings, sync, pendingCount,
     getContact, saveContact, syncNow, updateSettings,
-    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal,
+    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal, progress, demoGoals, setGoal,
   }), [loaded, contacts, config, settings, sync, pendingCount, getContact, saveContact, syncNow, updateSettings,
-    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal]);
+    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal, progress, demoGoals, setGoal]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

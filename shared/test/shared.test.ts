@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  rank,
   normalizeCustomValue,
   pointsToPath, sanitizeSignature, signatureToSvg,
   autoFair, buildRiferimento, computeStats, contactsToCsv, exportState, FIELD_BY_KEY, getOptions, needsExport,
@@ -173,5 +174,13 @@ describe('stati USA', () => {
     const us = getOptions(FIELD_BY_KEY.state, { country: "(US) STATI UNITI D'AMERICA" });
     expect(us.length).toBe(51);
     for (const s of ['CA', 'PA', 'MI', 'DC']) expect(us).toContain(s);
+  });
+});
+
+describe('classifica', () => {
+  it('posizione, partecipanti e quante ne mancano', () => {
+    expect(rank(5, [8, 5, 2], 10)).toEqual({ position: 2, participants: 4, remaining: 5, reached: false });
+    expect(rank(12, [8], 10)).toEqual({ position: 1, participants: 2, remaining: 0, reached: true });
+    expect(rank(0, [], 0)).toEqual({ position: 1, participants: 1, remaining: 0, reached: false });
   });
 });
