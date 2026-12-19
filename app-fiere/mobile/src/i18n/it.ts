@@ -158,6 +158,7 @@ const it = {
   admin: {
     complete: 'Complete',
     toExport: 'Da esportare',
+    exportedCount: 'Esportate',
     exportPending: 'Esporta nuove e modificate ({{count}})',
     exportAll: 'Esporta tutte le complete',
     exportAllTitle: 'Esportare tutte le schede complete?',

@@ -174,6 +174,7 @@ const en: Resources = {
   admin: {
     complete: 'Complete',
     toExport: 'To export',
+    exportedCount: 'Exported',
     exportPending: 'Export new and changed ({{count}})',
     exportAll: 'Export all complete leads',
     exportAllTitle: 'Export all complete leads?',

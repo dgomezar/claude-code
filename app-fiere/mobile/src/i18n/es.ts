@@ -174,6 +174,7 @@ const es: Resources = {
   admin: {
     complete: 'Completas',
     toExport: 'Por exportar',
+    exportedCount: 'Exportadas',
     exportPending: 'Exportar nuevas y modificadas ({{count}})',
     exportAll: 'Exportar todas las completas',
     exportAllTitle: '¿Exportar todas las fichas completas?',

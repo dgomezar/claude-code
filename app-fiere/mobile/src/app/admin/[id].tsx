@@ -22,7 +22,7 @@ export default function AdminContact() {
   return (
     <ScrollView contentContainerStyle={s.content}>
       <Card style={{ gap: space.sm }}>
-        <StatusBadges contact={c} />
+        <StatusBadges contact={c} showExport />
         <Text style={s.meta}>{t('form.owner', { name: `${c.ownerName} (${c.ownerEmail})` })}</Text>
         <Text style={s.meta}>{t('form.lastEdit', { date: formatDateTime(c.updatedAt, lang) })}</Text>
         {c.exportedAt ? <Text style={s.meta}>{t('form.exportedOn', { date: formatDateTime(c.exportedAt, lang) })}</Text> : null}
