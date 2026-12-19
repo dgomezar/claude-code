@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GoalCard } from '../components/GoalCard';
 import { StatusBadges } from '../components/StatusBadges';
 import { SyncBanner } from '../components/SyncBanner';
 import { Segmented } from '../components/ui';
@@ -21,7 +22,7 @@ function str(v: unknown): string {
 export default function ContactList() {
   const { t, i18n } = useTranslation();
   const { session } = useAuth();
-  const { contacts, sync, syncNow, loaded, activeFair, activeFairAuto } = useData();
+  const { contacts, sync, syncNow, loaded, activeFair, activeFairAuto, progress } = useData();
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -55,6 +56,7 @@ export default function ContactList() {
       />
       <SyncBanner />
       <View style={s.top}>
+        <GoalCard contacts={contacts} progress={progress} />
         <Pressable style={s.fair} onPress={() => router.push('/settings')}>
           <Text style={s.fairLabel}>{t('settings.activeFair')}</Text>
           <Text style={s.fairName} numberOfLines={1}>{activeFair ? fairLabel(activeFair, i18n.language) : t('settings.noOpenFair')}</Text>

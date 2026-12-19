@@ -22,6 +22,8 @@ Lingue: italiano, inglese, spagnolo. Accesso con l'account Microsoft 365 azienda
 - **Fiera attiva automatica**: nei giorni "dal – al" impostati dall'admin la fiera viene selezionata da sola.
   Se due fiere si sovrappongono vince quella col periodo più breve. Il commerciale può sceglierne un'altra a mano:
   la scelta vale solo per quel giorno, poi si torna alla scelta automatica.
+- **Obiettivo giornaliero e classifica** nella schermata principale: schede di oggi, obiettivo, quante ne mancano e posizione
+  rispetto agli altri commerciali (es. "3º di 8"), senza vedere i nomi degli altri. Contano le schede con la Data di oggi, bozze comprese.
 - **Firma del cliente** sull'informativa privacy: un riquadro dove il cliente firma con il dito. Facoltativa (deciso così).
   La firma si salva nel cloud con la scheda e l'admin la vede nel dettaglio.
 - **Riferimento** generato dall'app, `RAGIONE SOCIALE - Fiera - AAAA-MM-GG` (formato confermato; si cambia in `DEFAULT_RIFERIMENTO_TEMPLATE`, `shared/src/reference.ts`), visibile nella scheda e incluso nel CSV.
@@ -39,6 +41,8 @@ Lingue: italiano, inglese, spagnolo. Accesso con l'account Microsoft 365 azienda
 - Lingua dell'app: quella del telefono oppure scelta a mano (IT/EN/ES). I valori nel CSV restano sempre quelli del CRM, in italiano.
 
 **Admin** (ruolo `Admin` assegnato in Microsoft Entra ID)
+- **Utenti**: per ogni commerciale schede di oggi / obiettivo, totale e complete (filtrabili per fiera), ultimo accesso.
+  Obiettivo giornaliero generale (0 = nessuno) e obiettivo personalizzato per email, anche per chi non ha ancora fatto login.
 - **Fiere**: crea, rinomina ed elimina le fiere, ognuna con nome e periodo dal/al. Una fiera che ha già delle schede non si può eliminare.
   I telefoni ricevono le modifiche alla sincronizzazione successiva (al massimo dopo 2 minuti).
 - **Riepilogo** per fiera:

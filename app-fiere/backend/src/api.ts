@@ -40,6 +40,12 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): P
         const serverTime = new Date().toISOString();
         return json(200, { contacts: await service.listMine(caller, qs?.since), serverTime });
       }
+      case 'GET /progress':
+        return json(200, await service.progress(caller, qs?.day ?? ''));
+      case 'GET /admin/users':
+        return json(200, await service.adminUsers(qs?.day ?? '', qs?.campaign || undefined));
+      case 'PUT /admin/goals':
+        return json(200, await service.setGoal(parseBody(event)));
       case 'PUT /contacts/{id}':
         return json(200, await service.upsert(caller, id, parseBody(event)));
       case 'GET /admin/contacts':

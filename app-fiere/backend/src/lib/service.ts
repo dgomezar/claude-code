@@ -1,5 +1,6 @@
 import {
-  computeStats, contactsToCsv, exportState, FIELDS, needsExport, sanitizeSignature, sortFairs, validateContact, validateValidity,
+  computeStats, contactsToCsv, countsByOwner, goalFor, isValidIsoDate, parseGoal, userRows,
+  type Goals, type Progress, type UserRow, exportState, FIELDS, needsExport, sanitizeSignature, sortFairs, validateContact, validateValidity,
   type AdminStats, type AppConfig, type Campaign, type Contact, type ContactStatus, type ContactValues, type Me,
 } from '@app-fiere/shared';
 import { randomUUID } from 'node:crypto';
@@ -54,8 +55,43 @@ export class Service {
   }
 
   async me(caller: Caller): Promise<Me> {
+    await this.touchUser(caller);
     const cfg = await this.config();
     return { email: caller.email, name: caller.name, isAdmin: caller.isAdmin, configUpdatedAt: cfg.updatedAt };
+  }
+
+  /** Registra l'utente (nome ed email dal login) al massimo una volta all'ora: serve alla tabella utenti dell'admin. */
+  private async touchUser(caller: Caller) {
+    const now = new Date();
+    const u = await this.repo.getUser(caller.email);
+    if (u && u.name === caller.name && u.lastSeen && now.getTime() - Date.parse(u.lastSeen) < 3600_000) return;
+    await this.repo.putUser({ email: caller.email, name: caller.name, lastSeen: now.toISOString() });
+  }
+
+  /** Obiettivo del giorno e conteggi degli altri (senza nomi) per la classifica sul telefono. */
+  async progress(caller: Caller, day: string): Promise<Progress> {
+    if (!isValidIsoDate(day)) throw new HttpError(400, 'invalid_day');
+    const [contacts, goals] = await Promise.all([this.repo.listAll(), this.repo.getGoals()]);
+    const counts = countsByOwner(contacts, day);
+    const mine = counts.get(caller.email) ?? 0;
+    counts.delete(caller.email);
+    return { day, goal: goalFor(goals, caller.email), mine, others: [...counts.values()].sort((a, b) => b - a) };
+  }
+
+  async adminUsers(day: string, campaign?: string): Promise<{ users: UserRow[]; goals: Goals }> {
+    if (!isValidIsoDate(day)) throw new HttpError(400, 'invalid_day');
+    const [contacts, users, goals] = await Promise.all([this.repo.listAll(), this.repo.listUsers(), this.repo.getGoals()]);
+    return { users: userRows(contacts, users, goals, day, campaign), goals };
+  }
+
+  /** body: { email: 'nome@azienda.it' | '*', goal: numero | null } */
+  async setGoal(body: any): Promise<Goals> {
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    if (email !== '*' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(422, 'validation', { email: 'email' });
+    const goal = body?.goal === null && email !== '*' ? null : parseGoal(body?.goal);
+    if (goal === undefined) throw new HttpError(422, 'validation', { goal: 'number' });
+    await this.repo.putGoal(email, goal);
+    return this.repo.getGoals();
   }
 
   async listMine(caller: Caller, since?: string): Promise<StoredContact[]> {

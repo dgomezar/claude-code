@@ -1,6 +1,6 @@
 import { buildMime } from '../src/lib/mailer';
 import { describe, expect, it } from 'vitest';
-import type { Campaign } from '@app-fiere/shared';
+import type { Campaign, Goals, KnownUser } from '@app-fiere/shared';
 import { callerFromClaims, parseListClaim } from '../src/lib/auth';
 import type { Repo, StoredContact } from '../src/lib/repo';
 import { HttpError, Service } from '../src/lib/service';
@@ -25,6 +25,17 @@ class MemRepo implements Repo {
   }
   async putFair(c: Campaign) { this.fairs.set(c.id, { ...c, updatedAt: new Date().toISOString() }); }
   async deleteFair(id: string) { this.fairs.delete(id); this.fairsChanged = new Date().toISOString(); }
+  goals: Goals = { default: 0, byEmail: {} };
+  users = new Map<string, KnownUser>();
+  async getGoals() { return structuredClone(this.goals); }
+  async putGoal(email: string, goal: number | null) {
+    if (email === '*') this.goals.default = goal ?? 0;
+    else if (goal === null) delete this.goals.byEmail[email];
+    else this.goals.byEmail[email] = goal;
+  }
+  async listUsers() { return [...this.users.values()]; }
+  async getUser(email: string) { return this.users.get(email); }
+  async putUser(u: KnownUser) { this.users.set(u.email, u); }
 }
 
 const ID = '0b9f8c1e-2a3b-4c5d-8e9f-0a1b2c3d4e5f';
@@ -199,5 +210,41 @@ describe('fiere', () => {
     const empty = await svc.createFair({ name: 'Vuota', validFrom: '2027-10-15', validTo: '2027-10-19' });
     await svc.deleteFair(empty.id);
     expect((await svc.config()).campaigns.map((c) => c.name)).toEqual(['Host']);
+  });
+});
+
+describe('obiettivi e classifica', () => {
+  const ID3 = '2b9f8c1e-2a3b-4c5d-8e9f-0a1b2c3d4e5f';
+  const ID4 = '3b9f8c1e-2a3b-4c5d-8e9f-0a1b2c3d4e5f';
+  const day = '2027-01-10';
+  it("obiettivo generale e personale; il telefono riceve i conteggi degli altri senza nomi", async () => {
+    const { svc } = setup();
+    await svc.setGoal({ email: '*', goal: 10 });
+    await svc.setGoal({ email: 'Luca@MorettiForni.com', goal: 20 });
+    await svc.upsert(anna, ID, { values: { company: 'A', date: day }, status: 'draft' });
+    await svc.upsert(luca, ID2, { values: { company: 'B', date: day }, status: 'draft' });
+    await svc.upsert(luca, ID3, { values: { company: 'C', date: day }, status: 'draft' });
+    await svc.upsert(luca, ID4, { values: { company: 'D', date: '2027-01-09' }, status: 'draft' });
+    const pa = await svc.progress(anna, day);
+    expect(pa).toEqual({ day, goal: 10, mine: 1, others: [2] });
+    expect(JSON.stringify(pa)).not.toContain('luca');
+    expect((await svc.progress(luca, day)).goal).toBe(20);
+    await expect(svc.progress(anna, 'ieri')).rejects.toMatchObject({ status: 400 });
+  });
+  it("l'admin vede tutti gli utenti, anche chi ha fatto login senza schede", async () => {
+    const { svc } = setup();
+    await svc.me(admin);
+    await svc.setGoal({ email: '*', goal: 5 });
+    await svc.upsert(anna, ID, { values: { ...readyValues, date: day }, status: 'ready' });
+    const { users } = await svc.adminUsers(day);
+    expect(users.map((u) => [u.email, u.today, u.total, u.ready, u.goal])).toEqual([
+      [anna.email, 1, 1, 1, 5],
+      [admin.email, 0, 0, 0, 5],
+    ]);
+    await expect(svc.setGoal({ email: 'non-email', goal: 3 })).rejects.toMatchObject({ status: 422 });
+    await expect(svc.setGoal({ email: '*', goal: -1 })).rejects.toMatchObject({ status: 422 });
+    await svc.setGoal({ email: anna.email, goal: 8 });
+    await svc.setGoal({ email: anna.email, goal: null });
+    expect((await svc.adminUsers(day)).goals.byEmail).toEqual({});
   });
 });

@@ -1,4 +1,4 @@
-import type { AdminStats, AppConfig, Campaign, Contact, ContactsPage, FairValidity, Me } from '@app-fiere/shared';
+import type { AdminStats, AppConfig, Campaign, Contact, ContactsPage, FairValidity, Goals, Me, Progress, UserRow } from '@app-fiere/shared';
 import { env } from './env';
 import { AuthExpiredError, getAccessToken } from './tokens';
 
@@ -37,7 +37,12 @@ export const api = {
   putContact: (c: Contact) => request<{ contact: Contact; applied: boolean }>('PUT', `/contacts/${c.id}`, {
     values: c.values, status: c.status, campaignName: c.campaignName, createdAt: c.createdAt, updatedAt: c.updatedAt, signature: c.signature,
   }),
+  /** Obiettivo del giorno e conteggi degli altri commerciali (senza nomi). */
+  progress: (day: string) => request<Progress>('GET', '/progress' + qs({ day })),
   admin: {
+    users: (day: string, campaign?: string) => request<{ users: UserRow[]; goals: Goals }>('GET', '/admin/users' + qs({ day, campaign })),
+    /** email = '*' per l'obiettivo generale; goal = null torna all'obiettivo generale. */
+    setGoal: (email: string, goal: number | null) => request<Goals>('PUT', '/admin/goals', { email, goal }),
     contacts: (q: AdminQuery) => request<{ contacts: Contact[] }>('GET', '/admin/contacts' + qs({ ...q })),
     stats: (q: AdminQuery) => request<AdminStats>('GET', '/admin/stats' + qs({ ...q })),
     /** Genera il CSV e segna le schede incluse come esportate. */

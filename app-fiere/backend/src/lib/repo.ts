@@ -2,7 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import type { Campaign, Contact } from '@app-fiere/shared';
+import type { Campaign, Contact, Goals, KnownUser } from '@app-fiere/shared';
 
 /** Scheda salvata: in più l'ora dell'ultima modifica lato server, usata per la sincronizzazione. */
 export type StoredContact = Contact & { serverUpdatedAt: string };
@@ -17,6 +17,12 @@ export interface Repo {
   listFairs(): Promise<{ fairs: Campaign[]; updatedAt: string }>;
   putFair(c: Campaign): Promise<void>;
   deleteFair(id: string): Promise<void>;
+  getGoals(): Promise<Goals>;
+  /** email = '*' per l'obiettivo generale; goal = null toglie l'obiettivo personalizzato. */
+  putGoal(email: string, goal: number | null): Promise<void>;
+  listUsers(): Promise<KnownUser[]>;
+  getUser(email: string): Promise<KnownUser | undefined>;
+  putUser(u: KnownUser): Promise<void>;
 }
 
 export class DynamoRepo implements Repo {
@@ -100,5 +106,46 @@ export class DynamoRepo implements Repo {
     await this.doc.send(new DeleteCommand({ TableName: this.metaTable, Key: { pk: 'fair', sk: id } }));
     // Così anche un'eliminazione cambia la data della configurazione e i telefoni la riscaricano.
     await this.doc.send(new PutCommand({ TableName: this.metaTable, Item: { pk: 'fairsChanged', sk: '-', at: new Date().toISOString() } }));
+  }
+
+  private async queryMeta(pk: string) {
+    const items: Record<string, any>[] = [];
+    let start: Record<string, any> | undefined;
+    do {
+      const r = await this.doc.send(new QueryCommand({
+        TableName: this.metaTable, KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': pk }, ExclusiveStartKey: start,
+      }));
+      items.push(...(r.Items ?? []));
+      start = r.LastEvaluatedKey;
+    } while (start);
+    return items;
+  }
+
+  async getGoals(): Promise<Goals> {
+    const goals: Goals = { default: 0, byEmail: {} };
+    for (const i of await this.queryMeta('goal')) {
+      if (i.sk === '*') goals.default = i.goal;
+      else goals.byEmail[i.sk] = i.goal;
+    }
+    return goals;
+  }
+
+  async putGoal(email: string, goal: number | null) {
+    const Key = { pk: 'goal', sk: email };
+    if (goal === null) await this.doc.send(new DeleteCommand({ TableName: this.metaTable, Key }));
+    else await this.doc.send(new PutCommand({ TableName: this.metaTable, Item: { ...Key, goal } }));
+  }
+
+  async listUsers(): Promise<KnownUser[]> {
+    return (await this.queryMeta('user')).map((i) => ({ email: i.sk, name: i.name, lastSeen: i.lastSeen }));
+  }
+
+  async getUser(email: string) {
+    const r = await this.doc.send(new GetCommand({ TableName: this.metaTable, Key: { pk: 'user', sk: email } }));
+    return r.Item ? { email: r.Item.sk, name: r.Item.name, lastSeen: r.Item.lastSeen } : undefined;
+  }
+
+  async putUser(u: KnownUser) {
+    await this.doc.send(new PutCommand({ TableName: this.metaTable, Item: { pk: 'user', sk: u.email, name: u.name, lastSeen: u.lastSeen } }));
   }
 }
