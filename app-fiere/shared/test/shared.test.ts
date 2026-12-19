@@ -46,8 +46,9 @@ describe('opzioni', () => {
   });
   it('nasconde i doppioni ma non il valore già salvato', () => {
     const f = FIELD_BY_KEY.competitors;
-    expect(getOptions(f, {})).not.toContain('OEM ALI');
-    expect(getOptions(f, { competitors: ['OEM ALI'] })).toContain('OEM ALI');
+    expect(getOptions(f, {})).not.toContain('OEMALI');
+    expect(getOptions(f, {})).toContain('OEM ALI');
+    expect(getOptions(f, { competitors: ['OEMALI'] })).toContain('OEMALI');
   });
   it('valori esclusivi', () => {
     expect(toggleMulti('cf_1564', ['UNOX', 'RATIONAL'], 'Nessuno')).toEqual(['Nessuno']);
@@ -164,5 +165,13 @@ describe('nomi aggiunti a mano e valori frequenti', () => {
   });
   it('le categorie frequenti esistono nella lista', () => {
     for (const v of FIELD_BY_KEY.category.featured ?? []) expect(FIELD_BY_KEY.category.options).toContain(v);
+  });
+});
+
+describe('stati USA', () => {
+  it('ci sono tutti i 50 stati più DC', () => {
+    const us = getOptions(FIELD_BY_KEY.state, { country: "(US) STATI UNITI D'AMERICA" });
+    expect(us.length).toBe(51);
+    for (const s of ['CA', 'PA', 'MI', 'DC']) expect(us).toContain(s);
   });
 });
