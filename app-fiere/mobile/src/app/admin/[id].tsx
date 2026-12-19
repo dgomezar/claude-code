@@ -42,7 +42,7 @@ export default function AdminContact() {
         <View key={section} style={{ gap: space.sm }}>
           <Text style={s.section}>{t(`form.sections.${section}`)}</Text>
           <Card style={{ gap: space.md }}>
-            {FIELDS.filter((f) => f.section === section).map((f) => {
+            {FIELDS.filter((f) => f.section === section && !f.hidden).map((f) => {
               const v = c.values[f.key];
               let text: string;
               if (f.type === 'checkbox') text = v === true ? '✓' : '—';

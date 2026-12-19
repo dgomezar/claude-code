@@ -37,7 +37,6 @@ export const api = {
   putContact: (c: Contact) => request<{ contact: Contact; applied: boolean }>('PUT', `/contacts/${c.id}`, {
     values: c.values, status: c.status, campaignName: c.campaignName, createdAt: c.createdAt, updatedAt: c.updatedAt, signature: c.signature,
   }),
-  deleteContact: (id: string) => request<{ contact: Contact }>('DELETE', `/contacts/${id}`),
   admin: {
     contacts: (q: AdminQuery) => request<{ contacts: Contact[] }>('GET', '/admin/contacts' + qs({ ...q })),
     stats: (q: AdminQuery) => request<AdminStats>('GET', '/admin/stats' + qs({ ...q })),

@@ -34,8 +34,6 @@ interface DataState {
   pendingCount: number;
   getContact(id: string): LocalContact | undefined;
   saveContact(c: Contact): Promise<void>;
-  /** false se la scheda è già stata esportata e non si può eliminare. */
-  deleteContact(id: string): Promise<boolean>;
   syncNow(): Promise<void>;
   updateSettings(patch: Partial<Settings>): Promise<void>;
   /** Fiera attiva: quella scelta a mano oggi, altrimenti quella in corso secondo le date. */
@@ -171,20 +169,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       // 2. Invio delle modifiche fatte sul telefono.
       for (const c of [...map.current.values()].filter((x) => x.dirty)) {
         try {
-          if (c.pendingDelete) {
-            await api.deleteContact(c.id);
-            await removeLocal(c.id);
-          } else {
-            const r = await api.putContact(c);
-            const merged = mergeRemote(map.current.get(c.id), r.contact, c.updatedAt);
-            if (merged) await putLocal(merged);
-            else await removeLocal(c.id);
-          }
+          const r = await api.putContact(c);
+          const merged = mergeRemote(map.current.get(c.id), r.contact, c.updatedAt);
+          if (merged) await putLocal(merged);
+          else await removeLocal(c.id);
         } catch (e) {
           if (!(e instanceof ApiError)) throw e;
-          if (c.pendingDelete && e.status === 404) await removeLocal(c.id);
-          else if (c.pendingDelete && e.code === 'already_exported') await putLocal({ ...c, pendingDelete: false, dirty: false, syncError: e.code });
-          else await putLocal({ ...map.current.get(c.id)!, syncError: e.code });
+          await putLocal({ ...map.current.get(c.id)!, syncError: e.code });
         }
       }
 
@@ -231,17 +222,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
     publish();
     if (!demo) setTimeout(syncNow, 300);
   }, [demo, putLocal, publish, syncNow]);
-
-  const deleteContact = useCallback(async (id: string) => {
-    const c = map.current.get(id);
-    if (!c) return true;
-    if (c.exportedAt) return false;
-    if (demo || !c.onServer) await removeLocal(id);
-    else await putLocal({ ...c, pendingDelete: true, dirty: true, updatedAt: new Date().toISOString() });
-    publish();
-    if (!demo) setTimeout(syncNow, 300);
-    return true;
-  }, [demo, putLocal, removeLocal, publish, syncNow]);
 
   const updateSettings = useCallback(async (patch: Partial<Settings>) => {
     setSettings((prev) => {
@@ -328,9 +308,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<DataState>(() => ({
     loaded, contacts, config, settings, sync, pendingCount,
-    getContact, saveContact, deleteContact, syncNow, updateSettings,
+    getContact, saveContact, syncNow, updateSettings,
     activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal,
-  }), [loaded, contacts, config, settings, sync, pendingCount, getContact, saveContact, deleteContact, syncNow, updateSettings,
+  }), [loaded, contacts, config, settings, sync, pendingCount, getContact, saveContact, syncNow, updateSettings,
     activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

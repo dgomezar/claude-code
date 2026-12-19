@@ -42,8 +42,6 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): P
       }
       case 'PUT /contacts/{id}':
         return json(200, await service.upsert(caller, id, parseBody(event)));
-      case 'DELETE /contacts/{id}':
-        return json(200, { contact: await service.remove(caller, id) });
       case 'GET /admin/contacts':
         return json(200, { contacts: await service.adminList(filterFrom(qs)) });
       case 'GET /admin/stats':

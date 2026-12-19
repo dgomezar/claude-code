@@ -168,13 +168,6 @@ describe('export CSV', () => {
     await svc.upsert(anna, ID2, { values: { ...readyValues, campaign: 'f2' }, status: 'ready' });
     expect((await svc.exportCsv({ campaign: 'f2' })).count).toBe(1);
   });
-
-  it('una scheda già esportata non si elimina', async () => {
-    const { svc } = setup();
-    await svc.upsert(anna, ID, { values: readyValues, status: 'ready' });
-    await svc.exportCsv({});
-    await expect(svc.remove(anna, ID)).rejects.toMatchObject({ code: 'already_exported' });
-  });
 });
 
 describe('fiere', () => {
