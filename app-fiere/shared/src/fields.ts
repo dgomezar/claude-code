@@ -6,20 +6,20 @@ import { COUNTRIES } from './countries';
 export type FieldType =
   | 'text' | 'email' | 'phone' | 'number' | 'textarea'
   | 'select' | 'multiselect' | 'checkbox' | 'date'
-  | 'campaign' | 'country' | 'state' | 'assignee';
+  | 'campaign' | 'country' | 'state';
 
-export type SectionKey = 'info' | 'registry' | 'actions' | 'customer' | 'crm';
+export type SectionKey = 'info' | 'registry' | 'actions' | 'customer';
 
 export interface FieldDef {
   /** Chiave usata nell'app e nelle traduzioni (fields.<key>). */
   key: string;
-  /** Nome tecnico del campo Vtiger nel modulo Schedafiera. */
+  /** Nome tecnico del campo Vtiger nel modulo Schedafiera (riferimento per l'import del CSV). */
   vtiger: string;
   type: FieldType;
   section: SectionKey;
-  /** Obbligatorio per segnare la scheda come "pronta" e inviarla al CRM. */
+  /** Obbligatorio per segnare la scheda come completa (sono gli obbligatori di Vtiger). */
   required?: boolean;
-  /** Valori di riserva (prima del download da Vtiger). */
+  /** Valori ammessi (copiati dai menu a tendina di Vtiger). */
   options?: string[];
   /** Mostra un campo di ricerca nella lista (liste lunghe). */
   searchable?: boolean;
@@ -27,7 +27,7 @@ export interface FieldDef {
   translatedOptions?: boolean;
 }
 
-export const SECTIONS: SectionKey[] = ['info', 'registry', 'actions', 'customer', 'crm'];
+export const SECTIONS: SectionKey[] = ['info', 'registry', 'actions', 'customer'];
 
 export const FIELDS: FieldDef[] = [
   // 1. Informazioni
@@ -68,14 +68,7 @@ export const FIELDS: FieldDef[] = [
   { key: 'service', vtiger: 'cf_1570', type: 'select', section: 'customer', options: YES_NO, translatedOptions: true },
   { key: 'competitors', vtiger: 'cf_1564', type: 'multiselect', section: 'customer', options: COMPETITORS, searchable: true },
   { key: 'otherBrands', vtiger: 'cf_1566', type: 'multiselect', section: 'customer', options: NON_COMPETITOR_BRANDS, searchable: true },
-
-  // CRM
-  { key: 'assignedTo', vtiger: 'assigned_user_id', type: 'assignee', section: 'crm', required: true, searchable: true },
 ];
 
 export const FIELD_BY_KEY: Record<string, FieldDef> = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
 
-/** Campi tecnici compilati in automatico (blocco "Test" del CRM). */
-export const VTIGER_IMPORTED_BY = 'cf_1538';
-export const VTIGER_IMPORTED_ID = 'cf_1542';
-export const VTIGER_MODULE = 'Schedafiera';

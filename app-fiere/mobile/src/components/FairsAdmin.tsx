@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { notify } from '../lib/confirm';
+import { confirm, notify } from '../lib/confirm';
 import { useData } from '../lib/data';
 import { formatRange } from '../lib/format';
 import { colors, radius, space } from '../lib/theme';
@@ -11,7 +11,7 @@ import { Badge, Banner, Button, Card, type Tone } from './ui';
 
 type Editing = { mode: 'new' } | { mode: 'edit'; campaign: Campaign } | null;
 
-/** Pannello admin → Fiere: nuova fiera (con Campagna in Vtiger) e periodo "dal – al" delle Campagne. */
+/** Pannello admin → Fiere: crea, modifica (nome e periodo "dal – al") ed elimina le fiere. */
 export function FairsAdmin() {
   const { t, i18n } = useTranslation();
   const { config } = useData();
@@ -52,40 +52,49 @@ export function FairsAdmin() {
 
 function FairEditor({ editing, onClose }: { editing: NonNullable<Editing>; onClose: () => void }) {
   const { t } = useTranslation();
-  const { setFairValidity, createFair } = useData();
+  const { createFair, updateFair, deleteFair } = useData();
   const existing = editing.mode === 'edit' ? editing.campaign : undefined;
-  const [name, setName] = useState('');
+  const [name, setName] = useState(existing?.name ?? '');
   const [from, setFrom] = useState(existing?.validFrom ?? todayIso());
   const [to, setTo] = useState(existing?.validTo ?? todayIso());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const errorText = (e: any) => {
+    if (e?.code === 'duplicate_name') return t('admin.duplicateName');
+    if (e?.code === 'fair_in_use') return t('admin.fairInUse');
+    return e?.message ?? String(e);
+  };
+
   async function save() {
-    if (!existing && !name.trim()) return setError(t('fairs.errName'));
+    if (!name.trim()) return setError(t('fairs.errName'));
     const err = validateValidity(from.trim(), to.trim());
     if (err) return setError(err === 'range' ? t('fairs.errRange') : t('fairs.errDate'));
     setBusy(true);
     setError(null);
     try {
-      if (existing) await setFairValidity(existing.id, { validFrom: from.trim(), validTo: to.trim() });
-      else await createFair(name.trim(), { validFrom: from.trim(), validTo: to.trim() });
+      const v = { validFrom: from.trim(), validTo: to.trim() };
+      if (existing) await updateFair(existing.id, name.trim(), v);
+      else await createFair(name.trim(), v);
       notify(existing ? t('fairs.saved') : t('fairs.created'));
       onClose();
     } catch (e: any) {
-      setError(e?.details ? `${e.message}: ${e.details}` : e?.message ?? String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
   }
 
-  async function clearDates() {
+  async function remove() {
     if (!existing) return;
+    const ok = await confirm(t('admin.fairDelete'), existing.name, t('admin.fairDelete'), t('common.cancel'), true);
+    if (!ok) return;
     setBusy(true);
     try {
-      await setFairValidity(existing.id, null);
+      await deleteFair(existing.id);
       onClose();
     } catch (e: any) {
-      setError(e?.message ?? String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -99,17 +108,15 @@ function FairEditor({ editing, onClose }: { editing: NonNullable<Editing>; onClo
           <Pressable onPress={onClose} hitSlop={10}><Text style={s.close}>{t('common.close')}</Text></Pressable>
         </View>
         <View style={{ padding: space.lg, gap: space.lg }}>
-          <Text style={s.hint}>{existing ? t('fairs.editHint') : t('fairs.createHint')}</Text>
-          {!existing ? (
-            <Field label={t('fairs.name')} value={name} onChange={setName} placeholder="Host 2027" />
-          ) : null}
+          <Text style={s.hint}>{t('fairs.createHint')}</Text>
+          <Field label={t('fairs.name')} value={name} onChange={setName} placeholder="Host 2027" />
           <View style={{ flexDirection: 'row', gap: space.md }}>
             <View style={{ flex: 1 }}><Field label={t('fairs.from')} value={from} onChange={setFrom} placeholder="AAAA-MM-GG" /></View>
             <View style={{ flex: 1 }}><Field label={t('fairs.to')} value={to} onChange={setTo} placeholder="AAAA-MM-GG" /></View>
           </View>
           {error ? <Banner text={error} tone="danger" /> : null}
           <Button title={existing ? t('common.save') : t('fairs.new')} onPress={save} loading={busy} />
-          {existing?.validFrom ? <Button title={t('fairs.removeDates')} variant="danger" onPress={clearDates} disabled={busy} /> : null}
+          {existing ? <Button title={t('admin.fairDelete')} variant="danger" onPress={remove} disabled={busy} /> : null}
         </View>
       </SafeAreaView>
     </Modal>

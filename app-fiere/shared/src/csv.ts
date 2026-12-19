@@ -1,8 +1,8 @@
 import { FIELDS } from './fields';
-import { MULTISELECT_SEPARATOR } from './vtiger';
-import type { Assignee, Campaign, Contact } from './types';
+import { buildRiferimento, MULTISELECT_SEPARATOR } from './reference';
+import type { Campaign, Contact } from './types';
 
-/** Etichette dei campi come appaiono nel CRM: così il CSV si importa in Vtiger senza rinominare colonne. */
+/** Etichette dei campi come appaiono nel CRM: così nell'import di Vtiger le colonne si abbinano subito. */
 export const CRM_LABELS: Record<string, string> = {
   campaign: 'Campagna', date: 'Data', privacyNotice: 'Presa visione privacy',
   marketingConsent: 'Consenso trattamento dati finalità marketing', company: 'Ragione Sociale', firstName: 'Nome',
@@ -11,7 +11,7 @@ export const CRM_LABELS: Record<string, string> = {
   oppMoretti: 'Opportunità Moretti Forni', oppPartner: 'Opportunità Partner', ticket: 'Ticket', sendInfo: 'Invio info',
   roadToSmartBaking: 'RoadToSmartBaking', notes: 'Note', fairStatus: 'Stato Fiera', sectors: 'Settori in cui opera',
   ovenTypes: 'Tipologia di forni', locations: 'Numero sedi', showroom: 'Showroom', service: 'Service',
-  competitors: 'Competitor presenti', otherBrands: 'Brand non competitors di riferimento', assignedTo: 'Assegnato a',
+  competitors: 'Competitor presenti', otherBrands: 'Brand non competitors di riferimento',
 };
 
 function cell(v: string): string {
@@ -20,22 +20,33 @@ function cell(v: string): string {
   return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-export function contactsToCsv(contacts: Contact[], ctx: { campaigns?: Campaign[]; assignees?: Assignee[] } = {}): string {
+/**
+ * CSV per l'import in Vtiger (modulo Schedafiera). Colonne: i campi del form con le etichette del CRM,
+ * poi Riferimento, Assegnato a (nome del commerciale), ImportatoDa, IdImportato e alcune colonne informative.
+ */
+export function contactsToCsv(contacts: Contact[], ctx: { campaigns?: Campaign[]; importedBy?: string } = {}): string {
   const campaignName = new Map((ctx.campaigns ?? []).map((c) => [c.id, c.name]));
-  const assigneeName = new Map((ctx.assignees ?? []).map((a) => [a.id, a.name]));
-  const header = [...FIELDS.map((f) => CRM_LABELS[f.key] ?? f.key), 'IdImportato', 'Commerciale', 'Stato scheda', 'Stato CRM', 'Id CRM', 'Ultima modifica'];
+  const header = [
+    ...FIELDS.map((f) => CRM_LABELS[f.key] ?? f.key),
+    'Riferimento', 'Assegnato a', 'ImportatoDa', 'IdImportato',
+    'Email commerciale', 'Stato scheda', 'Ultima modifica',
+  ];
   const rows = contacts.filter((c) => !c.deleted).map((c) => {
+    const name = c.campaignName || campaignName.get(String(c.values.campaign ?? '')) || '';
     const fields = FIELDS.map((f) => {
       const v = c.values[f.key];
       if (f.type === 'checkbox') return v === true ? '1' : '0';
       if (Array.isArray(v)) return v.join(MULTISELECT_SEPARATOR);
       if (typeof v !== 'string') return '';
-      if (f.type === 'campaign') return c.campaignName || campaignName.get(v) || v;
-      if (f.type === 'assignee') return assigneeName.get(v) ?? v;
+      if (f.type === 'campaign') return name;
       return v;
     });
-    return [...fields, c.id, c.ownerName || c.ownerEmail, c.status, c.crm?.status ?? 'none', c.crm?.recordId ?? '', c.updatedAt];
+    return [
+      ...fields,
+      buildRiferimento({ ...c, campaignName: name }), c.ownerName, ctx.importedBy ?? 'AppFiere', c.id,
+      c.ownerEmail, c.status === 'ready' ? 'Completa' : 'Bozza', c.updatedAt,
+    ];
   });
-  // BOM UTF-8 iniziale: Excel apre correttamente gli accenti.
+  // BOM UTF-8 iniziale: Excel e Vtiger leggono correttamente gli accenti.
   return '\uFEFF' + [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
 }

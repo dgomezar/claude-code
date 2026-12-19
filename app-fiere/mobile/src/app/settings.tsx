@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth';
 import { confirm } from '../lib/confirm';
 import { useData } from '../lib/data';
 import { sortFairs } from '@app-fiere/shared';
-import { fairLabel, formatDate, formatDateTime } from '../lib/format';
+import { fairLabel, formatDateTime } from '../lib/format';
 import { colors, space } from '../lib/theme';
 
 export default function Settings() {
@@ -60,9 +60,6 @@ export default function Settings() {
           <>
             <Text style={s.hint}>
               {sync.lastSyncAt ? t('sync.last', { time: formatDateTime(sync.lastSyncAt, lang) }) : ''}
-            </Text>
-            <Text style={s.hint}>
-              {config?.updatedAt ? t('settings.crmData', { date: formatDate(config.updatedAt.slice(0, 10), lang) }) : t('settings.crmDataNever')}
             </Text>
             <Button title={t('sync.now')} variant="secondary" onPress={syncNow} loading={sync.syncing} />
           </>

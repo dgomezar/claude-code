@@ -1,5 +1,5 @@
 import {
-  autoFair, mergeRemote, newerFirst, todayIso, type Campaign, type Contact, type CrmConfig, type FairValidity, type LocalContact,
+  autoFair, mergeRemote, newerFirst, todayIso, type AppConfig, type Campaign, type Contact, type FairValidity, type LocalContact,
 } from '@app-fiere/shared';
 import NetInfo from '@react-native-community/netinfo';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -28,13 +28,13 @@ export interface SyncState {
 interface DataState {
   loaded: boolean;
   contacts: LocalContact[];
-  config: CrmConfig | null;
+  config: AppConfig | null;
   settings: Settings;
   sync: SyncState;
   pendingCount: number;
   getContact(id: string): LocalContact | undefined;
   saveContact(c: Contact): Promise<void>;
-  /** false se la scheda è già nel CRM e non si può eliminare. */
+  /** false se la scheda è già stata esportata e non si può eliminare. */
   deleteContact(id: string): Promise<boolean>;
   syncNow(): Promise<void>;
   updateSettings(patch: Partial<Settings>): Promise<void>;
@@ -43,10 +43,12 @@ interface DataState {
   activeFairAuto: boolean;
   /** null = torna alla scelta automatica. */
   chooseFair(id: string | null): Promise<void>;
-  /** Solo admin: periodo "dal – al" di una fiera (null = togli date). */
-  setFairValidity(id: string, v: FairValidity | null): Promise<void>;
-  /** Solo admin: crea la fiera (e la Campagna in Vtiger). */
+  /** Solo admin: gestione delle fiere. */
   createFair(name: string, v: FairValidity): Promise<Campaign>;
+  updateFair(id: string, name: string, v: FairValidity): Promise<void>;
+  deleteFair(id: string): Promise<void>;
+  /** Solo modalità demo: segna come esportate le schede finite nel CSV (online lo fa il server). */
+  markExportedLocal(ids: string[]): Promise<void>;
 }
 
 interface Meta {
@@ -63,15 +65,12 @@ function addDays(days: number): string {
 }
 
 /** Fiere di prova: la prima è in corso oggi, la seconda inizia tra un mese. */
-function demoConfig(): CrmConfig {
+function demoConfig(): AppConfig {
   return {
-    picklists: {},
     campaigns: [
-      { id: 'demo-1', name: 'Fiera demo 1', type: 'Fiera', validFrom: addDays(-1), validTo: addDays(2) },
-      { id: 'demo-2', name: 'Fiera demo 2', type: 'Fiera', validFrom: addDays(30), validTo: addDays(33) },
-      { id: 'demo-3', name: 'Fiera demo 3 (senza date)', type: 'Fiera' },
+      { id: 'demo-1', name: 'Fiera demo 1', validFrom: addDays(-1), validTo: addDays(2) },
+      { id: 'demo-2', name: 'Fiera demo 2', validFrom: addDays(30), validTo: addDays(33) },
     ],
-    assignees: [{ id: 'demo-user', name: 'Demo', kind: 'user' }],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -85,7 +84,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const [loaded, setLoaded] = useState(false);
   const [contacts, setContacts] = useState<LocalContact[]>([]);
-  const [config, setConfig] = useState<CrmConfig | null>(null);
+  const [config, setConfig] = useState<AppConfig | null>(null);
   const [settings, setSettings] = useState<Settings>({ language: null, manualFair: null });
   const [today, setToday] = useState(todayIso());
   const [sync, setSync] = useState<SyncState>({ online: true, syncing: false, needsReauth: false });
@@ -162,13 +161,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const me = await api.me();
       await updateSession(me);
       const cfgRaw = await kv.get('crmConfig');
-      const cachedAt = cfgRaw ? (JSON.parse(cfgRaw) as CrmConfig).updatedAt : '';
+      const cachedAt = cfgRaw ? (JSON.parse(cfgRaw) as AppConfig).updatedAt : '';
       if (!cfgRaw || !me.configUpdatedAt || me.configUpdatedAt !== cachedAt) {
         const cfg = await api.config();
-        if (cfg.updatedAt) {
-          setConfig(cfg);
-          await kv.set('crmConfig', JSON.stringify(cfg));
-        }
+        setConfig(cfg);
+        await kv.set('crmConfig', JSON.stringify(cfg));
       }
 
       // 2. Invio delle modifiche fatte sul telefono.
@@ -186,12 +183,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
         } catch (e) {
           if (!(e instanceof ApiError)) throw e;
           if (c.pendingDelete && e.status === 404) await removeLocal(c.id);
-          else if (c.pendingDelete && e.code === 'already_in_crm') await putLocal({ ...c, pendingDelete: false, dirty: false, syncError: e.code });
+          else if (c.pendingDelete && e.code === 'already_exported') await putLocal({ ...c, pendingDelete: false, dirty: false, syncError: e.code });
           else await putLocal({ ...map.current.get(c.id)!, syncError: e.code });
         }
       }
 
-      // 3. Ricezione delle novità dal server (anche lo stato di invio a Vtiger).
+      // 3. Ricezione delle novità dal server (anche lo stato di export CSV).
       const page = await api.contacts(meta.current.lastServerTime);
       for (const remote of page.contacts) {
         const merged = mergeRemote(map.current.get(remote.id), remote);
@@ -229,11 +226,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // ---------- Modifiche ----------
   const saveContact = useCallback(async (c: Contact) => {
     const now = new Date().toISOString();
-    let next: LocalContact = { ...c, updatedAt: now, dirty: true, syncError: undefined };
-    if (demo) {
-      // In demo si simula l'invio a Vtiger delle schede complete.
-      next = { ...next, dirty: false, crm: c.status === 'ready' ? { status: 'synced', recordId: 'demo', syncedAt: now } : { status: 'none' } };
-    }
+    const next: LocalContact = { ...c, updatedAt: now, dirty: !demo, syncError: undefined };
     await putLocal(next);
     publish();
     if (!demo) setTimeout(syncNow, 300);
@@ -242,7 +235,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const deleteContact = useCallback(async (id: string) => {
     const c = map.current.get(id);
     if (!c) return true;
-    if (c.crm?.recordId && !demo) return false;
+    if (c.exportedAt) return false;
     if (demo || !c.onServer) await removeLocal(id);
     else await putLocal({ ...c, pendingDelete: true, dirty: true, updatedAt: new Date().toISOString() });
     publish();
@@ -277,7 +270,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     await updateSettings({ manualFair: id ? { id, day: todayIso() } : null });
   }, [updateSettings]);
 
-  const saveDemoConfig = useCallback(async (cfg: CrmConfig) => {
+  const saveDemoConfig = useCallback(async (cfg: AppConfig) => {
     setConfig(cfg);
     await kv.set('demoConfig', JSON.stringify(cfg));
   }, []);
@@ -288,24 +281,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     await kv.set('crmConfig', JSON.stringify(cfg));
   }, []);
 
-  const setFairValidity = useCallback(async (id: string, v: FairValidity | null) => {
-    if (demo) {
-      if (!config) return;
-      await saveDemoConfig({
-        ...config,
-        updatedAt: new Date().toISOString(),
-        campaigns: config.campaigns.map((c) => (c.id === id ? { ...c, validFrom: v?.validFrom, validTo: v?.validTo } : c)),
-      });
-      return;
-    }
-    await api.admin.setFair(id, v ?? {});
-    await refreshConfig();
-  }, [demo, config, saveDemoConfig, refreshConfig]);
-
   const createFair = useCallback(async (name: string, v: FairValidity) => {
     if (demo) {
-      const c: Campaign = { id: `demo-${Date.now()}`, name, type: 'Fiera', closingDate: v.validTo, ...v };
-      await saveDemoConfig({ ...(config ?? demoConfig()), updatedAt: new Date().toISOString(), campaigns: [...(config?.campaigns ?? []), c] });
+      if (config?.campaigns.some((c) => c.name.toLowerCase() === name.toLowerCase())) throw new ApiError(409, 'duplicate_name');
+      const c: Campaign = { id: `demo-${Date.now()}`, name, ...v };
+      await saveDemoConfig({ campaigns: [...(config?.campaigns ?? []), c], updatedAt: new Date().toISOString() });
       return c;
     }
     const c = await api.admin.createFair({ name, ...v });
@@ -313,14 +293,45 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return c;
   }, [demo, config, saveDemoConfig, refreshConfig]);
 
+  const updateFair = useCallback(async (id: string, name: string, v: FairValidity) => {
+    if (demo) {
+      await saveDemoConfig({
+        campaigns: (config?.campaigns ?? []).map((c) => (c.id === id ? { ...c, name, ...v } : c)),
+        updatedAt: new Date().toISOString(),
+      });
+      return;
+    }
+    await api.admin.updateFair(id, { name, ...v });
+    await refreshConfig();
+  }, [demo, config, saveDemoConfig, refreshConfig]);
+
+  const deleteFair = useCallback(async (id: string) => {
+    if (demo) {
+      if ([...map.current.values()].some((c) => c.values.campaign === id)) throw new ApiError(409, 'fair_in_use');
+      await saveDemoConfig({ campaigns: (config?.campaigns ?? []).filter((c) => c.id !== id), updatedAt: new Date().toISOString() });
+      return;
+    }
+    await api.admin.deleteFair(id);
+    await refreshConfig();
+  }, [demo, config, saveDemoConfig, refreshConfig]);
+
+  const markExportedLocal = useCallback(async (ids: string[]) => {
+    const at = new Date().toISOString();
+    for (const id of ids) {
+      const c = map.current.get(id);
+      if (c) await putLocal({ ...c, exportedAt: at });
+    }
+    publish();
+  }, [putLocal, publish]);
+
   const pendingCount = contacts.filter((c) => c.dirty).length + [...map.current.values()].filter((c) => c.pendingDelete).length;
 
   const value = useMemo<DataState>(() => ({
     loaded, contacts, config, settings, sync, pendingCount,
     getContact, saveContact, deleteContact, syncNow, updateSettings,
-    activeFair, activeFairAuto, chooseFair, setFairValidity, createFair,
+    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal,
   }), [loaded, contacts, config, settings, sync, pendingCount, getContact, saveContact, deleteContact, syncNow, updateSettings,
-    activeFair, activeFairAuto, chooseFair, setFairValidity, createFair]);
+    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

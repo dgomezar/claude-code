@@ -6,7 +6,7 @@ export interface LocalContact extends Contact {
   dirty?: boolean;
   /** Eliminata sul telefono, eliminazione da inviare al server. */
   pendingDelete?: boolean;
-  /** Ultimo errore restituito dal server per questa scheda (es. "already_in_crm"). */
+  /** Ultimo errore restituito dal server per questa scheda (es. "already_exported"). */
   syncError?: string;
   /** La scheda esiste sul server (altrimenti si può eliminare solo dal telefono). */
   onServer?: boolean;
@@ -18,13 +18,13 @@ export interface LocalContact extends Contact {
  *
  * - `sentUpdatedAt`: se la scheda arriva come risposta a un invio, l'updatedAt della versione inviata.
  *   Se nel frattempo il commerciale l'ha modificata di nuovo, la modifica locale resta da inviare.
- * - Lo stato CRM (crm) arriva sempre dal server, che è l'unico a parlare con Vtiger.
+ * - La data di export (exportedAt) arriva sempre dal server: la decide l'admin quando esporta il CSV.
  */
 export function mergeRemote(local: LocalContact | undefined, remote: Contact, sentUpdatedAt?: string): LocalContact | null {
   if (local?.dirty) {
     const editedMeanwhile = sentUpdatedAt === undefined || local.updatedAt !== sentUpdatedAt;
     if (editedMeanwhile && local.updatedAt >= remote.updatedAt && !remote.deleted) {
-      return { ...local, crm: remote.crm ?? local.crm, onServer: true };
+      return { ...local, exportedAt: remote.exportedAt, onServer: true };
     }
   }
   if (remote.deleted) return null;

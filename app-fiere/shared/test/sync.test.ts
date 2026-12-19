@@ -3,7 +3,7 @@ import { mergeRemote, type Contact, type LocalContact } from '../src';
 
 const base: Contact = {
   id: 'a', values: { company: 'Server' }, status: 'ready', ownerEmail: 'x', ownerName: 'X',
-  createdAt: '2027-01-01T00:00:00Z', updatedAt: '2027-01-01T10:00:00Z', crm: { status: 'synced', recordId: '54x1' },
+  createdAt: '2027-01-01T00:00:00Z', updatedAt: '2027-01-01T10:00:00Z', exportedAt: '2027-01-01T09:00:00Z',
 };
 
 describe('mergeRemote', () => {
@@ -14,12 +14,12 @@ describe('mergeRemote', () => {
     const local: LocalContact = { ...base, values: { company: 'Locale' }, dirty: true };
     expect(mergeRemote(local, base, base.updatedAt)).toMatchObject({ values: { company: 'Server' }, dirty: false });
   });
-  it('modificata di nuovo durante l\'invio: resta la versione locale ma con lo stato CRM del server', () => {
-    const local: LocalContact = { ...base, values: { company: 'Locale 2' }, updatedAt: '2027-01-01T10:05:00Z', dirty: true, crm: { status: 'none' } };
+  it('modificata di nuovo durante l\'invio: resta la versione locale ma con la data di export del server', () => {
+    const local: LocalContact = { ...base, values: { company: 'Locale 2' }, updatedAt: '2027-01-01T10:05:00Z', dirty: true, exportedAt: undefined };
     const r = mergeRemote(local, base, '2027-01-01T10:00:00Z')!;
     expect(r.values.company).toBe('Locale 2');
     expect(r.dirty).toBe(true);
-    expect(r.crm?.recordId).toBe('54x1');
+    expect(r.exportedAt).toBe('2027-01-01T09:00:00Z');
   });
   it('modifica locale più vecchia di quella sul server: vince il server', () => {
     const local: LocalContact = { ...base, values: { company: 'Vecchia' }, updatedAt: '2027-01-01T09:00:00Z', dirty: true };

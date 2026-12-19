@@ -5,12 +5,11 @@ export function todayIso(d = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** Valori iniziali di una nuova scheda: data di oggi, fiera attiva, assegnata al commerciale. */
-export function newContactValues(opts: { campaignId?: string; assigneeId?: string; today?: Date }): ContactValues {
+/** Valori iniziali di una nuova scheda: data di oggi e fiera attiva. */
+export function newContactValues(opts: { campaignId?: string; today?: Date }): ContactValues {
   return {
     campaign: opts.campaignId ?? null,
     date: todayIso(opts.today),
-    assignedTo: opts.assigneeId ?? null,
     fairStatus: 'Da Gestire',
     productLines: [],
     oppMoretti: false,

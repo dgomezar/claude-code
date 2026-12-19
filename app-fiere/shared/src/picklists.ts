@@ -1,6 +1,6 @@
 // Valori dei menu a tendina di Schedafiera, presi dal form del CRM il 19/12/2026.
-// In produzione l'app usa i valori scaricati da Vtiger (describe) e salvati in cache:
-// queste liste servono solo come riserva quando l'app non ha mai potuto collegarsi.
+// Devono restare uguali a quelli di Vtiger, altrimenti l'import del CSV scarta il valore:
+// se in Vtiger cambia un menu a tendina, va aggiornato anche qui.
 
 export const YES_NO = ['Si', 'No'];
 

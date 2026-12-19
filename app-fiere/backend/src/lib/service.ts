@@ -1,19 +1,10 @@
 import {
-  computeStats, contactsToCsv, FIELDS, validateContact, validateValidity,
-  type AdminStats, type Campaign, type Contact, type ContactStatus, type ContactValues, type CrmConfig, type Me,
+  computeStats, contactsToCsv, exportState, FIELDS, needsExport, sortFairs, validateContact, validateValidity,
+  type AdminStats, type AppConfig, type Campaign, type Contact, type ContactStatus, type ContactValues, type Me,
 } from '@app-fiere/shared';
+import { randomUUID } from 'node:crypto';
 import type { Caller } from './auth';
 import type { Repo, StoredContact } from './repo';
-
-export interface Queue {
-  /** Mette in coda l'invio a Vtiger della scheda. */
-  enqueueSync(id: string): Promise<void>;
-}
-
-export interface CampaignCreator {
-  /** Crea la Campagna in Vtiger e aggiorna le liste. */
-  createCampaign(name: string, closingDate: string): Promise<{ id: string; name: string }>;
-}
 
 export class HttpError extends Error {
   constructor(public status: number, public code: string, public details?: unknown) {
@@ -24,9 +15,7 @@ export class HttpError extends Error {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TEXT = 4000;
 
-const EMPTY_CONFIG: CrmConfig = { picklists: {}, campaigns: [], assignees: [], updatedAt: '' };
-
-/** Tiene solo i campi conosciuti, con il tipo giusto: il telefono non può scrivere altro nel CRM. */
+/** Tiene solo i campi conosciuti, con il tipo giusto. */
 export function sanitizeValues(input: unknown): ContactValues {
   const src = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const out: ContactValues = {};
@@ -45,55 +34,27 @@ export interface AdminFilter {
   campaign?: string;
   owner?: string;
   status?: string;
-  crmStatus?: string;
+  /** new | exported | modified | pending (= new + modified) */
+  exportState?: string;
   q?: string;
 }
 
-export class Service {
-  constructor(private repo: Repo, private queue: Queue, private crm?: CampaignCreator) {}
+export interface ExportRequest extends AdminFilter {
+  /** pending = solo complete nuove o modificate dopo l'ultimo export (predefinito) · all = tutte le complete */
+  scope?: 'pending' | 'all';
+}
 
-  /** Liste dal CRM + date di validità delle fiere decise dall'admin. */
-  async config(): Promise<CrmConfig> {
-    const [cfg, { fairs, updatedAt }] = await Promise.all([this.repo.getConfig(), this.repo.getFairs()]);
-    const base = cfg ?? EMPTY_CONFIG;
-    return {
-      ...base,
-      campaigns: base.campaigns.map((c) => (fairs[c.id] ? { ...c, ...fairs[c.id] } : c)),
-      updatedAt: updatedAt > base.updatedAt ? updatedAt : base.updatedAt,
-    };
+export class Service {
+  constructor(private repo: Repo) {}
+
+  async config(): Promise<AppConfig> {
+    const { fairs, updatedAt } = await this.repo.listFairs();
+    return { campaigns: sortFairs(fairs), updatedAt };
   }
 
   async me(caller: Caller): Promise<Me> {
     const cfg = await this.config();
-    const user = cfg.assignees.find((a) => a.kind === 'user' && a.email === caller.email);
-    return { email: caller.email, name: caller.name, isAdmin: caller.isAdmin, crmUserId: user?.id, configUpdatedAt: cfg.updatedAt };
-  }
-
-  /** L'admin imposta (o toglie, con date vuote) il periodo "dal – al" di una Campagna esistente. */
-  async setFairValidity(id: string, body: any): Promise<Campaign> {
-    const cfg = await this.config();
-    const campaign = cfg.campaigns.find((c) => c.id === id);
-    if (!campaign) throw new HttpError(404, 'campaign_not_found');
-    if (!body?.validFrom && !body?.validTo) {
-      await this.repo.putFair(id, null);
-      return { ...campaign, validFrom: undefined, validTo: undefined };
-    }
-    const err = validateValidity(body.validFrom, body.validTo);
-    if (err) throw new HttpError(422, 'validation', { validTo: err });
-    await this.repo.putFair(id, { validFrom: body.validFrom, validTo: body.validTo });
-    return { ...campaign, validFrom: body.validFrom, validTo: body.validTo };
-  }
-
-  /** Nuova fiera: crea la Campagna in Vtiger (chiusura = ultimo giorno) e ne salva il periodo. */
-  async createFair(body: any): Promise<Campaign> {
-    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 200) : '';
-    if (!name) throw new HttpError(422, 'validation', { name: 'required' });
-    const err = validateValidity(body.validFrom, body.validTo);
-    if (err) throw new HttpError(422, 'validation', { validTo: err });
-    if (!this.crm) throw new HttpError(503, 'crm_unavailable');
-    const created = await this.crm.createCampaign(name, body.validTo);
-    await this.repo.putFair(created.id, { validFrom: body.validFrom, validTo: body.validTo });
-    return { id: created.id, name: created.name, closingDate: body.validTo, validFrom: body.validFrom, validTo: body.validTo };
+    return { email: caller.email, name: caller.name, isAdmin: caller.isAdmin, configUpdatedAt: cfg.updatedAt };
   }
 
   async listMine(caller: Caller, since?: string): Promise<StoredContact[]> {
@@ -119,7 +80,6 @@ export class Service {
     if (Object.keys(errors).length > 0) throw new HttpError(422, 'validation', errors);
 
     const now = new Date().toISOString();
-    const mustSync = status === 'ready' || !!existing?.crm?.recordId;
     const contact: StoredContact = {
       id,
       values,
@@ -130,19 +90,18 @@ export class Service {
       createdAt: existing?.createdAt ?? (typeof body?.createdAt === 'string' ? body.createdAt : now),
       updatedAt,
       serverUpdatedAt: now,
-      crm: mustSync ? { ...existing?.crm, status: 'pending', error: undefined } : existing?.crm ?? { status: 'none' },
+      exportedAt: existing?.exportedAt,
     };
     await this.repo.putContact(contact);
-    if (mustSync) await this.queue.enqueueSync(id);
     return { contact, applied: true };
   }
 
-  /** Elimina una scheda non ancora inviata al CRM. Resta un segnaposto vuoto per avvisare gli altri dispositivi. */
+  /** Elimina una scheda non ancora esportata. Resta un segnaposto vuoto per avvisare gli altri dispositivi. */
   async remove(caller: Caller, id: string): Promise<StoredContact> {
     const existing = await this.repo.getContact(id);
     if (!existing) throw new HttpError(404, 'not_found');
     if (existing.ownerEmail !== caller.email && !caller.isAdmin) throw new HttpError(403, 'forbidden');
-    if (existing.crm?.recordId) throw new HttpError(409, 'already_in_crm');
+    if (existing.exportedAt) throw new HttpError(409, 'already_exported');
     const now = new Date().toISOString();
     const tomb: StoredContact = { ...existing, values: {}, deleted: true, updatedAt: now, serverUpdatedAt: now };
     await this.repo.putContact(tomb);
@@ -156,7 +115,7 @@ export class Service {
       .filter((c) => !f.campaign || c.values.campaign === f.campaign)
       .filter((c) => !f.owner || c.ownerEmail === f.owner.toLowerCase())
       .filter((c) => !f.status || c.status === f.status)
-      .filter((c) => !f.crmStatus || (c.crm?.status ?? 'none') === f.crmStatus)
+      .filter((c) => !f.exportState || (f.exportState === 'pending' ? needsExport(c) : c.status === 'ready' && exportState(c) === f.exportState))
       .filter((c) => !q || ['company', 'firstName', 'lastName', 'email', 'city'].some((k) => {
         const v = c.values[k];
         return typeof v === 'string' && v.toLowerCase().includes(q);
@@ -168,16 +127,49 @@ export class Service {
     return computeStats(await this.adminList(f));
   }
 
-  async adminCsv(f: AdminFilter): Promise<string> {
+  /**
+   * CSV per l'import in Vtiger. Contiene solo schede complete; con scope "pending" (predefinito) solo
+   * quelle mai esportate o modificate dopo l'ultimo export. Le schede incluse vengono segnate come esportate.
+   */
+  async exportCsv(req: ExportRequest, appVersion = ''): Promise<{ csv: string; count: number }> {
+    const list = (await this.adminList({ ...req, status: 'ready' }))
+      .filter((c) => req.scope === 'all' || needsExport(c));
     const cfg = await this.config();
-    return contactsToCsv(await this.adminList(f), cfg);
+    const csv = contactsToCsv(list, { campaigns: cfg.campaigns, importedBy: `AppFiere ${appVersion}`.trim() });
+    if (list.length > 0) await this.repo.markExported(list.map((c) => c.id), new Date().toISOString());
+    return { csv, count: list.length };
   }
 
-  async resync(id: string): Promise<void> {
-    const c = await this.repo.getContact(id);
-    if (!c || c.deleted) throw new HttpError(404, 'not_found');
-    if (c.status !== 'ready' && !c.crm?.recordId) throw new HttpError(409, 'not_ready');
-    await this.repo.setCrm(id, { ...c.crm, status: 'pending', error: undefined });
-    await this.queue.enqueueSync(id);
+  // ---------- Fiere ----------
+
+  private parseFair(body: any): { name: string; validFrom: string; validTo: string } {
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 200) : '';
+    if (!name) throw new HttpError(422, 'validation', { name: 'required' });
+    const err = validateValidity(body?.validFrom, body?.validTo);
+    if (err) throw new HttpError(422, 'validation', { validTo: err });
+    return { name, validFrom: body.validFrom, validTo: body.validTo };
+  }
+
+  async createFair(body: any): Promise<Campaign> {
+    const fair: Campaign = { id: randomUUID(), ...this.parseFair(body) };
+    const { fairs } = await this.repo.listFairs();
+    if (fairs.some((f) => f.name.toLowerCase() === fair.name.toLowerCase())) throw new HttpError(409, 'duplicate_name');
+    await this.repo.putFair(fair);
+    return fair;
+  }
+
+  async updateFair(id: string, body: any): Promise<Campaign> {
+    const { fairs } = await this.repo.listFairs();
+    if (!fairs.some((f) => f.id === id)) throw new HttpError(404, 'not_found');
+    const fair: Campaign = { id, ...this.parseFair(body) };
+    await this.repo.putFair(fair);
+    return fair;
+  }
+
+  /** Si può eliminare solo una fiera senza schede. */
+  async deleteFair(id: string): Promise<void> {
+    const used = (await this.repo.listAll()).some((c) => !c.deleted && c.values.campaign === id);
+    if (used) throw new HttpError(409, 'fair_in_use');
+    await this.repo.deleteFair(id);
   }
 }

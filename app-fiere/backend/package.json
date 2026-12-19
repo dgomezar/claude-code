@@ -20,9 +20,6 @@
   "dependencies": {
     "@app-fiere/shared": "*",
     "@aws-sdk/client-dynamodb": "^3.1194.0",
-    "@aws-sdk/client-lambda": "^3.1194.0",
-    "@aws-sdk/client-secrets-manager": "^3.1194.0",
-    "@aws-sdk/client-sqs": "^3.1194.0",
     "@aws-sdk/lib-dynamodb": "^3.1194.0",
     "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1"

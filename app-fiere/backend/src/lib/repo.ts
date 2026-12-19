@@ -1,6 +1,8 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import type { Contact, CrmConfig, CrmInfo, FairValidity } from '@app-fiere/shared';
+import {
+  DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
+import type { Campaign, Contact } from '@app-fiere/shared';
 
 /** Scheda salvata: in più l'ora dell'ultima modifica lato server, usata per la sincronizzazione. */
 export type StoredContact = Contact & { serverUpdatedAt: string };
@@ -10,17 +12,11 @@ export interface Repo {
   putContact(c: StoredContact): Promise<void>;
   listByOwner(email: string, since?: string): Promise<StoredContact[]>;
   listAll(): Promise<StoredContact[]>;
-  setCrm(id: string, crm: CrmInfo): Promise<void>;
-  getConfig(): Promise<CrmConfig | undefined>;
-  putConfig(cfg: CrmConfig): Promise<void>;
-  getFairs(): Promise<FairsDoc>;
-  /** null = toglie le date. */
-  putFair(id: string, v: FairValidity | null): Promise<void>;
-}
-
-export interface FairsDoc {
-  fairs: Record<string, FairValidity>;
-  updatedAt: string;
+  /** Segna le schede come esportate (e le fa risincronizzare sui telefoni). */
+  markExported(ids: string[], at: string): Promise<void>;
+  listFairs(): Promise<{ fairs: Campaign[]; updatedAt: string }>;
+  putFair(c: Campaign): Promise<void>;
+  deleteFair(id: string): Promise<void>;
 }
 
 export class DynamoRepo implements Repo {
@@ -65,45 +61,44 @@ export class DynamoRepo implements Repo {
     return out;
   }
 
-  async setCrm(id: string, crm: CrmInfo) {
-    await this.doc.send(new UpdateCommand({
-      TableName: this.contactsTable,
-      Key: { id },
-      UpdateExpression: 'SET crm = :c, serverUpdatedAt = :t',
-      ConditionExpression: 'attribute_exists(id)',
-      ExpressionAttributeValues: { ':c': crm, ':t': new Date().toISOString() },
-    }));
+  async markExported(ids: string[], at: string) {
+    for (const id of ids) {
+      await this.doc.send(new UpdateCommand({
+        TableName: this.contactsTable,
+        Key: { id },
+        UpdateExpression: 'SET exportedAt = :t, serverUpdatedAt = :t',
+        ConditionExpression: 'attribute_exists(id)',
+        ExpressionAttributeValues: { ':t': at },
+      }));
+    }
   }
 
-  async getConfig() {
-    const r = await this.doc.send(new GetCommand({ TableName: this.metaTable, Key: { pk: 'crmConfig' } }));
-    return r.Item?.config as CrmConfig | undefined;
-  }
-
-  async putConfig(config: CrmConfig) {
-    await this.doc.send(new PutCommand({ TableName: this.metaTable, Item: { pk: 'crmConfig', config } }));
-  }
-
-  async getFairs(): Promise<FairsDoc> {
-    const r = await this.doc.send(new GetCommand({ TableName: this.metaTable, Key: { pk: 'fairs' } }));
-    return { fairs: r.Item?.fairs ?? {}, updatedAt: r.Item?.updatedAt ?? '' };
-  }
-
-  async putFair(id: string, v: FairValidity | null) {
-    const now = new Date().toISOString();
-    // Un solo documento con tutte le fiere: si crea se manca, poi si aggiorna la singola voce.
-    await this.doc.send(new UpdateCommand({
+  async listFairs() {
+    const r = await this.doc.send(new QueryCommand({
       TableName: this.metaTable,
-      Key: { pk: 'fairs' },
-      UpdateExpression: 'SET fairs = if_not_exists(fairs, :empty), updatedAt = :t',
-      ExpressionAttributeValues: { ':empty': {}, ':t': now },
+      KeyConditionExpression: 'pk = :p',
+      ExpressionAttributeValues: { ':p': 'fair' },
     }));
-    await this.doc.send(new UpdateCommand({
+    const items = r.Items ?? [];
+    const updatedAt = items.reduce((m, i) => (i.updatedAt > m ? i.updatedAt : m), '');
+    const marker = await this.doc.send(new GetCommand({ TableName: this.metaTable, Key: { pk: 'fairsChanged', sk: '-' } }));
+    const changed = (marker.Item?.at as string | undefined) ?? '';
+    return {
+      fairs: items.map((i) => ({ id: i.sk, name: i.name, validFrom: i.validFrom, validTo: i.validTo })),
+      updatedAt: changed > updatedAt ? changed : updatedAt,
+    };
+  }
+
+  async putFair(c: Campaign) {
+    await this.doc.send(new PutCommand({
       TableName: this.metaTable,
-      Key: { pk: 'fairs' },
-      UpdateExpression: v ? 'SET fairs.#id = :v' : 'REMOVE fairs.#id',
-      ExpressionAttributeNames: { '#id': id },
-      ExpressionAttributeValues: v ? { ':v': v } : undefined,
+      Item: { pk: 'fair', sk: c.id, name: c.name, validFrom: c.validFrom, validTo: c.validTo, updatedAt: new Date().toISOString() },
     }));
+  }
+
+  async deleteFair(id: string) {
+    await this.doc.send(new DeleteCommand({ TableName: this.metaTable, Key: { pk: 'fair', sk: id } }));
+    // Così anche un'eliminazione cambia la data della configurazione e i telefoni la riscaricano.
+    await this.doc.send(new PutCommand({ TableName: this.metaTable, Item: { pk: 'fairsChanged', sk: '-', at: new Date().toISOString() } }));
   }
 }

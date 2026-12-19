@@ -41,6 +41,6 @@ function span(c: Campaign): number {
 export function sortFairs(campaigns: Campaign[], day = todayIso()): Campaign[] {
   const rank = (c: Campaign) => (isFairOpen(c, day) ? 0 : c.validFrom && c.validFrom > day ? 1 : 2);
   return [...campaigns].sort((a, b) => rank(a) - rank(b)
-    || (rank(a) === 1 ? a.validFrom!.localeCompare(b.validFrom!) : (b.validFrom ?? b.closingDate ?? '').localeCompare(a.validFrom ?? a.closingDate ?? ''))
+    || (rank(a) === 1 ? a.validFrom!.localeCompare(b.validFrom!) : (b.validFrom ?? '').localeCompare(a.validFrom ?? ''))
     || a.name.localeCompare(b.name));
 }
