@@ -24,7 +24,7 @@ Lingue: italiano, inglese, spagnolo. Accesso con l'account Microsoft 365 azienda
   la scelta vale solo per quel giorno, poi si torna alla scelta automatica.
 - **Firma del cliente** sull'informativa privacy: un riquadro dove il cliente firma con il dito. Facoltativa (deciso così).
   La firma si salva nel cloud con la scheda e l'admin la vede nel dettaglio.
-- **Riferimento** generato dall'app, `RAGIONE SOCIALE - Fiera - AAAA-MM-GG`, visibile nella scheda e incluso nel CSV.
+- **Riferimento** generato dall'app, `RAGIONE SOCIALE - Fiera - AAAA-MM-GG` (formato confermato; si cambia in `DEFAULT_RIFERIMENTO_TEMPLATE`, `shared/src/reference.ts`), visibile nella scheda e incluso nel CSV.
 - **Bozza** (si può salvare anche incompleta) oppure **Salva come completa** (servono tutti i campi obbligatori di Vtiger).
   Solo le schede complete entrano nel CSV.
 - Funziona offline: le schede restano sul telefono e partono appena torna la rete.
@@ -177,11 +177,8 @@ Servono un account Apple Developer (99 $/anno) e un account Google Play Console 
 
 ## Punti da confermare
 
-1. **Riferimento**: il formato proposto è `RAGIONE SOCIALE - Fiera - AAAA-MM-GG`.
-   Per cambiarlo: `DEFAULT_RIFERIMENTO_TEMPLATE` in `shared/src/reference.ts`.
-   Segnaposto disponibili: `{company} {firstName} {lastName} {campaign} {date} {id}`.
-2. **Doppioni nelle liste**: nell'app sono nascosti `(.031) CATA/Service (B2S)`, `OEM ALI`, `IGF - FORNITALIA` e `(TP) TIMOR EST`.
+1. **Doppioni nelle liste**: nell'app sono nascosti `(.031) CATA/Service (B2S)`, `OEM ALI`, `IGF - FORNITALIA` e `(TP) TIMOR EST`.
    Si tengono `.013`, `OEMALI`, `FORNITALIA` e `TL`. Da confermare con il marketing → `HIDDEN_VALUES` in `shared/src/picklists.ts`.
-3. **Provincia per USA**: l'elenco del CRM è incompleto (mancano CA, CO, MI, PA, VA…). Conviene completarlo in Vtiger e poi nell'app.
-4. **Collegamento diretto a Vtiger**: si può aggiungere in futuro senza cambiare l'app sui telefoni.
+2. **Provincia per USA**: l'elenco del CRM è incompleto (mancano AL, AR, CA, CO, CT, ME, MI, MN, MO, MS, MT, OR, PA, RI, TN, VA, VT e DC). Conviene completarlo in Vtiger e poi nell'app.
+3. **Collegamento diretto a Vtiger**: si può aggiungere in futuro senza cambiare l'app sui telefoni.
    Il backend invierebbe le schede via webservice al posto del CSV.
