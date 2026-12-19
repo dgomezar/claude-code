@@ -1,0 +1,9 @@
+{
+  "name": "app-fiere",
+  "private": true,
+  "workspaces": ["shared", "backend", "mobile"],
+  "scripts": {
+    "test": "npm run test -w shared && npm run test -w backend",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w backend && npm run typecheck -w mobile"
+  }
+}

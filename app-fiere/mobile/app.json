@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Schede Fiera",
+    "slug": "app-fiere",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.morettiforni.appfiere"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.morettiforni.appfiere"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "name": "Schede Fiera"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-web-browser",
+      "expo-secure-store",
+      "expo-localization",
+      "expo-sharing"
+    ],
+    "scheme": "appfiere",
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

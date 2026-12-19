@@ -1,0 +1,7 @@
+node_modules/
+.expo/
+mobile/dist/
+mobile/.env
+backend/cdk.out/
+*.log
+.DS_Store
