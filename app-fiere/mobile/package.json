@@ -39,7 +39,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:pages": "EXPO_BASE_URL=${EXPO_BASE_URL:-/claude-code} expo export --platform web && cp dist/index.html dist/404.html && touch dist/.nojekyll"
   },
   "private": true
 }

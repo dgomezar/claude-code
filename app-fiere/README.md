@@ -108,6 +108,13 @@ cd mobile
 npx expo start          # poi "w" per il browser, oppure QR code con l'app Expo Go sul telefono
 ```
 
+**Demo web su GitHub Pages** (`https://dgomezar.github.io/claude-code/`):
+```bash
+cd mobile && npm run build:pages      # crea dist/ per il percorso /claude-code
+```
+Poi pubblicare il contenuto di `mobile/dist` nel branch `gh-pages` (Settings → Pages → Branch `gh-pages`, cartella `/`).
+È solo la modalità demo: non contiene dati reali e non si collega ad AWS.
+
 Test automatici: `npm test` (dalla cartella principale). Controllo dei tipi: `npm run typecheck`.
 
 ## Messa in produzione
