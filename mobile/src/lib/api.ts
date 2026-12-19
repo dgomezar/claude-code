@@ -1,4 +1,4 @@
-import type { AdminStats, Campaign, Contact, ContactsPage, CrmConfig, FairValidity, Me } from '@app-fiere/shared';
+import type { AdminStats, AppConfig, Campaign, Contact, ContactsPage, FairValidity, Me } from '@app-fiere/shared';
 import { env } from './env';
 import { AuthExpiredError, getAccessToken } from './tokens';
 
@@ -8,7 +8,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = await getAccessToken();
   const res = await fetch(env.apiUrl + path, {
     method,
@@ -20,10 +20,10 @@ async function request<T>(method: string, path: string, body?: unknown, raw = fa
     const err = await res.json().catch(() => ({}));
     throw new ApiError(res.status, err.error ?? 'http_error', err.details);
   }
-  return (raw ? await res.text() : await res.json()) as T;
+  return (await res.json()) as T;
 }
 
-export interface AdminQuery { campaign?: string; owner?: string; status?: string; crmStatus?: string; q?: string }
+export interface AdminQuery { campaign?: string; owner?: string; status?: string; exportState?: string; q?: string }
 
 function qs(q: Record<string, string | undefined>): string {
   const p = Object.entries(q).filter(([, v]) => v);
@@ -32,7 +32,7 @@ function qs(q: Record<string, string | undefined>): string {
 
 export const api = {
   me: () => request<Me>('GET', '/me'),
-  config: () => request<CrmConfig>('GET', '/config'),
+  config: () => request<AppConfig>('GET', '/config'),
   contacts: (since?: string) => request<ContactsPage>('GET', '/contacts' + qs({ since })),
   putContact: (c: Contact) => request<{ contact: Contact; applied: boolean }>('PUT', `/contacts/${c.id}`, {
     values: c.values, status: c.status, campaignName: c.campaignName, createdAt: c.createdAt, updatedAt: c.updatedAt,
@@ -41,10 +41,10 @@ export const api = {
   admin: {
     contacts: (q: AdminQuery) => request<{ contacts: Contact[] }>('GET', '/admin/contacts' + qs({ ...q })),
     stats: (q: AdminQuery) => request<AdminStats>('GET', '/admin/stats' + qs({ ...q })),
-    exportCsv: (q: AdminQuery) => request<string>('GET', '/admin/export' + qs({ ...q }), undefined, true),
-    resync: (id: string) => request<{ ok: true }>('POST', `/admin/contacts/${id}/resync`),
-    refreshConfig: () => request<{ ok: true }>('POST', '/admin/refresh-config'),
+    /** Genera il CSV e segna le schede incluse come esportate. */
+    exportCsv: (body: { campaign?: string; scope: 'pending' | 'all' }) => request<{ csv: string; count: number }>('POST', '/admin/export', body),
     createFair: (body: { name: string } & FairValidity) => request<Campaign>('POST', '/admin/fairs', body),
-    setFair: (id: string, body: Partial<FairValidity>) => request<Campaign>('PUT', `/admin/fairs/${encodeURIComponent(id)}`, body),
+    updateFair: (id: string, body: { name: string } & FairValidity) => request<Campaign>('PUT', `/admin/fairs/${encodeURIComponent(id)}`, body),
+    deleteFair: (id: string) => request<{ ok: true }>('DELETE', `/admin/fairs/${encodeURIComponent(id)}`),
   },
 };

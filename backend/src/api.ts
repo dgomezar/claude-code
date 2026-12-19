@@ -1,28 +1,9 @@
-import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import { SendMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { callerFromClaims } from './lib/auth';
 import { DynamoRepo } from './lib/repo';
 import { HttpError, Service, type AdminFilter } from './lib/service';
 
-const sqs = new SQSClient({});
-const lambda = new LambdaClient({});
-const service = new Service(new DynamoRepo(process.env.CONTACTS_TABLE!, process.env.META_TABLE!), {
-  async enqueueSync(id) {
-    await sqs.send(new SendMessageCommand({ QueueUrl: process.env.SYNC_QUEUE_URL!, MessageBody: JSON.stringify({ id }) }));
-  },
-}, {
-  // La creazione in Vtiger la fa la funzione con IP fisso; qui si aspetta la risposta.
-  async createCampaign(name, closingDate) {
-    const r = await lambda.send(new InvokeCommand({
-      FunctionName: process.env.WORKER_FUNCTION!, InvocationType: 'RequestResponse',
-      Payload: JSON.stringify({ action: 'createCampaign', name, closingDate }),
-    }));
-    const out = JSON.parse(Buffer.from(r.Payload ?? []).toString() || '{}');
-    if (r.FunctionError || !out.id) throw new HttpError(502, 'vtiger_error', out.errorMessage ?? 'Vtiger');
-    return out;
-  },
-});
+const service = new Service(new DynamoRepo(process.env.CONTACTS_TABLE!, process.env.META_TABLE!));
 
 function json(status: number, body: unknown): APIGatewayProxyResultV2 {
   return { statusCode: status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
@@ -34,7 +15,7 @@ function parseBody(event: APIGatewayProxyEventV2WithJWTAuthorizer): any {
 }
 
 function filterFrom(q: Record<string, string | undefined> | undefined): AdminFilter {
-  return { campaign: q?.campaign, owner: q?.owner, status: q?.status, crmStatus: q?.crmStatus, q: q?.q };
+  return { campaign: q?.campaign, owner: q?.owner, status: q?.status, exportState: q?.exportState, q: q?.q };
 }
 
 export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> {
@@ -63,26 +44,17 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): P
         return json(200, { contacts: await service.adminList(filterFrom(qs)) });
       case 'GET /admin/stats':
         return json(200, await service.adminStats(filterFrom(qs)));
-      case 'GET /admin/export': {
-        const csv = await service.adminCsv(filterFrom(qs));
-        return {
-          statusCode: 200,
-          headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="schede-fiera.csv"' },
-          body: csv,
-        };
+      case 'POST /admin/export': {
+        const b = parseBody(event);
+        return json(200, await service.exportCsv({ campaign: b.campaign, scope: b.scope === 'all' ? 'all' : 'pending' }, process.env.APP_VERSION));
       }
-      case 'POST /admin/contacts/{id}/resync':
-        await service.resync(id);
-        return json(200, { ok: true });
       case 'POST /admin/fairs':
         return json(201, await service.createFair(parseBody(event)));
       case 'PUT /admin/fairs/{id}':
-        return json(200, await service.setFairValidity(id, parseBody(event)));
-      case 'POST /admin/refresh-config':
-        await lambda.send(new InvokeCommand({
-          FunctionName: process.env.WORKER_FUNCTION!, InvocationType: 'Event', Payload: JSON.stringify({ action: 'refreshConfig' }),
-        }));
-        return json(202, { ok: true });
+        return json(200, await service.updateFair(id, parseBody(event)));
+      case 'DELETE /admin/fairs/{id}':
+        await service.deleteFair(id);
+        return json(200, { ok: true });
       default:
         return json(404, { error: 'not_found' });
     }

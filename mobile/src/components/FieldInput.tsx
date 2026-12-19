@@ -1,5 +1,5 @@
 import {
-  getOptions, sortFairs, todayIso, toggleMulti, type ContactValues, type CrmConfig, type FieldDef, type FieldValue, type ValidationError,
+  getOptions, sortFairs, todayIso, toggleMulti, type AppConfig, type ContactValues, type FieldDef, type FieldValue, type ValidationError,
 } from '@app-fiere/shared';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +12,7 @@ import { Chip } from './ui';
 interface Props {
   field: FieldDef;
   values: ContactValues;
-  config: CrmConfig | null;
+  config: AppConfig | null;
   error?: ValidationError;
   onChange: (key: string, value: FieldValue) => void;
 }
@@ -30,13 +30,10 @@ function FieldInputImpl({ field, values, config, error, onChange }: Props) {
   const label = t(`fields.${field.key}`) + (field.required ? ' *' : '');
 
   const options: PickerOption[] = useMemo(() => {
-    let raw: string[];
     if (field.type === 'campaign') {
       return sortFairs(config?.campaigns ?? []).map((c) => ({ value: c.id, label: fairLabel(c, lang) }));
     }
-    if (field.type === 'assignee') raw = (config?.assignees ?? []).map((a) => a.id);
-    else raw = getOptions(field, config, values);
-    const opts = raw.map((v) => ({ value: v, label: optionLabel(field, v, t, lang, config) }));
+    const opts = getOptions(field, values).map((v) => ({ value: v, label: optionLabel(field, v, t, lang, config) }));
     if (field.type === 'country') opts.sort((a, b) => a.label.localeCompare(b.label, lang));
     return opts;
     // values serve solo per Provincia (dipende dalla Nazione) e per tenere il valore già salvato
@@ -85,7 +82,7 @@ function FieldInputImpl({ field, values, config, error, onChange }: Props) {
 
   const multiple = field.type === 'multiselect';
   const selected = multiple ? (Array.isArray(value) ? value : []) : typeof value === 'string' && value ? [value] : [];
-  const inline = !field.searchable && options.length <= (multiple ? 14 : 4) && field.type !== 'campaign' && field.type !== 'assignee';
+  const inline = !field.searchable && options.length <= (multiple ? 14 : 4) && field.type !== 'campaign';
 
   if (inline) {
     return (

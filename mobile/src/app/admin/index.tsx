@@ -1,4 +1,4 @@
-import { computeStats, contactsToCsv, FIELD_BY_KEY, todayIso, type AdminStats, type Contact, type CountBucket } from '@app-fiere/shared';
+import { computeStats, contactsToCsv, FIELD_BY_KEY, needsExport, todayIso, type AdminStats, type Contact, type CountBucket } from '@app-fiere/shared';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +11,7 @@ import { adminCache } from '../../lib/adminCache';
 import { PRIVACY_TEXT_IS_PLACEHOLDER } from '../../lib/appConfig';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { notify } from '../../lib/confirm';
+import { confirm, notify } from '../../lib/confirm';
 import { useData } from '../../lib/data';
 import { countryLabel, formatDate, optionLabel } from '../../lib/format';
 import { saveCsv } from '../../lib/saveCsv';
@@ -23,7 +23,7 @@ export default function Admin() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const { session } = useAuth();
-  const { contacts: localContacts, config } = useData();
+  const { contacts: localContacts, config, markExportedLocal } = useData();
   const demo = !!session?.demo;
 
   const [tab, setTab] = useState<Tab>('summary');
@@ -60,24 +60,32 @@ export default function Admin() {
 
   useEffect(() => { load(); }, [load]);
 
-  async function exportCsv() {
+  const pendingCount = (stats?.byExport.new ?? 0) + (stats?.byExport.modified ?? 0);
+
+  /** Scarica il CSV per Vtiger; le schede incluse vengono segnate come "Esportata". */
+  async function exportCsv(scope: 'pending' | 'all') {
+    if (scope === 'pending' && pendingCount === 0) return notify(t('admin.exportNone'));
+    if (scope === 'all' && !(await confirm(t('admin.exportAllTitle'), t('admin.exportAllBody'), t('admin.export'), t('common.cancel')))) return;
     setExporting(true);
     try {
-      const csv = demo ? contactsToCsv(contacts, config ?? {}) : await api.admin.exportCsv({ campaign });
+      let csv: string;
+      let count: number;
+      if (demo) {
+        const rows = contacts.filter((c) => c.status === 'ready' && !c.deleted && (scope === 'all' || needsExport(c)));
+        csv = contactsToCsv(rows, { campaigns: config?.campaigns, importedBy: 'AppFiere demo' });
+        count = rows.length;
+        await markExportedLocal(rows.map((c) => c.id));
+      } else {
+        ({ csv, count } = await api.admin.exportCsv({ campaign, scope }));
+      }
+      if (count === 0) return notify(t('admin.exportNone'));
       await saveCsv(csv, `schede-fiera-${todayIso()}.csv`);
+      notify(t('admin.exportDone', { count }));
+      if (!demo) load();
     } catch (e: any) {
       notify(e?.message ?? String(e));
     } finally {
       setExporting(false);
-    }
-  }
-
-  async function refreshCrm() {
-    try {
-      await api.admin.refreshConfig();
-      notify(t('admin.refreshRequested'));
-    } catch (e: any) {
-      notify(e?.message ?? String(e));
     }
   }
 
@@ -103,8 +111,10 @@ export default function Admin() {
           <Text style={s.filterText} numberOfLines={1}>{fairName}</Text>
           <Text style={s.chevron}>▾</Text>
         </Pressable>
-        <Button title={t('admin.export')} variant="secondary" onPress={exportCsv} loading={exporting} style={{ minWidth: 140 }} />
-        {!demo ? <Button title={t('admin.refreshCrm')} variant="ghost" onPress={refreshCrm} /> : null}
+      </View>
+      <View style={s.toolbar}>
+        <Button title={t('admin.exportPending', { count: pendingCount })} onPress={() => exportCsv('pending')} loading={exporting} style={{ flexGrow: 1 }} />
+        <Button title={t('admin.exportAll')} variant="secondary" onPress={() => exportCsv('all')} disabled={exporting} style={{ flexGrow: 1 }} />
       </View>
       <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'summary', label: t('admin.summary') }, { value: 'contacts', label: t('admin.contacts') }, { value: 'fairs', label: t('admin.fairs') }]} />
       {error ? <Banner text={error} tone="danger" action={t('common.retry')} onAction={load} /> : null}
@@ -177,11 +187,16 @@ export default function Admin() {
         <>
           <View style={s.tiles}>
             <Tile label={t('admin.total')} value={st.total} />
-            <Tile label={t('admin.inCrm')} value={st.byCrmStatus.synced ?? 0} />
+            <Tile label={t('admin.complete')} value={st.byStatus.ready ?? 0} />
             <Tile label={t('admin.drafts')} value={st.byStatus.draft ?? 0} />
-            <Tile label={t('admin.errors')} value={st.byCrmStatus.error ?? 0} alert={(st.byCrmStatus.error ?? 0) > 0} />
+            <Tile label={t('admin.toExport')} value={pendingCount} alert={pendingCount > 0} />
           </View>
           <View style={s.grid}>
+            <Bars
+              title={t('admin.byExport')}
+              data={(['new', 'modified', 'exported'] as const).map((key) => ({ key, count: st.byExport[key] ?? 0 }))}
+              format={(k) => t(`status.exp_${k}`)}
+            />
             {!campaign ? <Bars title={t('admin.byCampaign')} data={st.byCampaign} /> : null}
             <Bars title={t('admin.byOwner')} data={st.byOwner} />
             <Bars title={t('admin.byProductLine')} data={st.byProductLine} format={label('productLines')} />

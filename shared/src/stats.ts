@@ -1,3 +1,4 @@
+import { exportState } from './export';
 import type { AdminStats, Contact, CountBucket } from './types';
 
 const ACTION_KEYS = ['oppMoretti', 'oppPartner', 'ticket', 'sendInfo', 'roadToSmartBaking'];
@@ -13,7 +14,7 @@ function sorted(map: Map<string, number>): CountBucket[] {
 export function computeStats(contacts: Contact[]): AdminStats {
   const live = contacts.filter((c) => !c.deleted);
   const byStatus: Record<string, number> = {};
-  const byCrmStatus: Record<string, number> = {};
+  const byExport: Record<string, number> = { new: 0, exported: 0, modified: 0 };
   const actions: Record<string, number> = Object.fromEntries(ACTION_KEYS.map((k) => [k, 0]));
   const marketingConsent: Record<string, number> = {};
   const campaign = new Map<string, number>();
@@ -25,8 +26,7 @@ export function computeStats(contacts: Contact[]): AdminStats {
 
   for (const c of live) {
     byStatus[c.status] = (byStatus[c.status] ?? 0) + 1;
-    const crm = c.crm?.status ?? 'none';
-    byCrmStatus[crm] = (byCrmStatus[crm] ?? 0) + 1;
+    if (c.status === 'ready') byExport[exportState(c)]++;
     inc(campaign, c.campaignName || '—');
     inc(owner, c.ownerName || c.ownerEmail);
     const v = c.values;
@@ -42,7 +42,7 @@ export function computeStats(contacts: Contact[]): AdminStats {
   return {
     total: live.length,
     byStatus,
-    byCrmStatus,
+    byExport,
     byCampaign: sorted(campaign),
     byOwner: sorted(owner),
     byCountry: sorted(country),

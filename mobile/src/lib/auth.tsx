@@ -85,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [request, promptAsync, persist]);
 
   const signInDemo = useCallback(async () => {
-    await persist({ email: 'demo@demo.local', name: 'Demo', isAdmin: true, crmUserId: 'demo-user', demo: true });
+    await persist({ email: 'demo@demo.local', name: 'Demo', isAdmin: true, demo: true });
   }, [persist]);
 
   const signOut = useCallback(async () => {
@@ -95,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateSession = useCallback(async (me: Me) => {
     if (!session || session.demo) return;
-    if (me.isAdmin !== session.isAdmin || me.crmUserId !== session.crmUserId || me.name !== session.name) {
+    if (me.isAdmin !== session.isAdmin || me.name !== session.name) {
       await persist({ ...session, ...me });
     }
   }, [session, persist]);

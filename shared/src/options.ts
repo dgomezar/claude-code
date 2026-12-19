@@ -1,6 +1,6 @@
 import { FIELD_BY_KEY, type FieldDef } from './fields';
 import { EXCLUSIVE_VALUES, FOREIGN_STATE, HIDDEN_VALUES, IT_PROVINCES, US_STATES } from './picklists';
-import type { ContactValues, CrmConfig } from './types';
+import type { ContactValues } from './types';
 
 /** Codice ISO di un valore Nazione del CRM, es. "(IT) ITALIA" -> "IT". */
 export function countryCode(value: unknown): string | undefined {
@@ -8,14 +8,10 @@ export function countryCode(value: unknown): string | undefined {
   return value.match(/^\((\w+)\)/)?.[1];
 }
 
-/**
- * Opzioni da mostrare per un campo a scelta: valori scaricati dal CRM se disponibili,
- * altrimenti quelli di riserva; senza i doppioni nascosti, ma conservando il valore già salvato.
- */
-export function getOptions(field: FieldDef, config: CrmConfig | null | undefined, values: ContactValues = {}): string[] {
+/** Opzioni da mostrare per un campo a scelta, senza i doppioni nascosti ma conservando il valore già salvato. */
+export function getOptions(field: FieldDef, values: ContactValues = {}): string[] {
   if (field.type === 'state') return stateOptions(values[FIELD_BY_KEY.country.key]);
-  const fromCrm = config?.picklists?.[field.vtiger];
-  const base = fromCrm && fromCrm.length > 0 ? fromCrm : field.options ?? [];
+  const base = field.options ?? [];
   const hidden = new Set(HIDDEN_VALUES[field.vtiger] ?? []);
   const current = values[field.key];
   const keep = new Set(Array.isArray(current) ? current : typeof current === 'string' ? [current] : []);

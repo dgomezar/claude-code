@@ -31,7 +31,6 @@ export default function ContactForm() {
   const contactId = useRef(isNew ? randomUUID() : id).current;
   const [values, setValues] = useState<ContactValues>(() => existing?.values ?? newContactValues({
     campaignId: activeFair?.id,
-    assigneeId: session?.crmUserId,
   }));
   const [changed, setChanged] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
@@ -123,7 +122,7 @@ export default function ContactForm() {
           <Card style={{ gap: space.sm }}>
             <StatusBadges contact={existing} />
             <Text style={s.meta}>{t('form.owner', { name: existing.ownerName })} · {t('form.lastEdit', { date: formatDateTime(existing.updatedAt, i18n.language) })}</Text>
-            {existing.crm?.status === 'error' && existing.crm.error ? <Text style={s.err}>{t('form.crmError', { error: existing.crm.error })}</Text> : null}
+            {existing.exportedAt ? <Text style={s.meta}>{t('form.exportedOn', { date: formatDateTime(existing.exportedAt, i18n.language) })}</Text> : null}
           </Card>
         ) : null}
 
@@ -142,18 +141,17 @@ export default function ContactForm() {
               {FIELDS.filter((f) => f.section === section).map((f) => (
                 <FieldInput key={f.key} field={f} values={values} config={config} error={errors[f.key]} onChange={onChange} />
               ))}
-              {section === 'crm' ? (
-                <View style={{ gap: 4 }}>
-                  <Text style={s.refLabel}>{t('form.reference')}</Text>
-                  <Text style={s.refValue} selectable>{reference || '—'}</Text>
-                  <Text style={s.meta}>{t('form.referenceHint')}</Text>
-                </View>
-              ) : null}
             </Card>
           </View>
         ))}
 
-        {existing ? <Button title={t('common.delete')} variant="danger" onPress={remove} /> : null}
+        <Card style={{ gap: 4 }}>
+          <Text style={s.refLabel}>{t('form.reference')}</Text>
+          <Text style={s.refValue} selectable>{reference || '—'}</Text>
+          <Text style={s.meta}>{t('form.referenceHint')}</Text>
+        </Card>
+
+        {existing && !existing.exportedAt ? <Button title={t('common.delete')} variant="danger" onPress={remove} /> : null}
       </ScrollView>
 
       <View style={[s.bar, { paddingBottom: insets.bottom + space.md }]}>

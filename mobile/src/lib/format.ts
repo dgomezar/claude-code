@@ -1,4 +1,4 @@
-import { COUNTRIES, type CrmConfig, type FieldDef } from '@app-fiere/shared';
+import { COUNTRIES, type AppConfig, type FieldDef } from '@app-fiere/shared';
 import type { TFunction } from 'i18next';
 
 const COUNTRY_BY_VALUE = new Map(COUNTRIES.map((c) => [c.value, c]));
@@ -18,14 +18,9 @@ export function countryLabel(value: string, lang: string): string {
 }
 
 /** Testo da mostrare per un valore di un menu a tendina. Il valore salvato resta quello del CRM. */
-export function optionLabel(field: FieldDef, value: string, t: TFunction, lang: string, config?: CrmConfig | null): string {
+export function optionLabel(field: FieldDef, value: string, t: TFunction, lang: string, config?: AppConfig | null): string {
   if (field.type === 'country') return countryLabel(value, lang);
   if (field.type === 'campaign') return config?.campaigns.find((c) => c.id === value)?.name ?? value;
-  if (field.type === 'assignee') {
-    const a = config?.assignees.find((x) => x.id === value);
-    if (!a) return value;
-    return a.kind === 'group' ? `${a.name} (${t('values.assigneeGroup')})` : a.name;
-  }
   if (YES_NO_FIELDS.has(field.key)) return t(`values.yesNo.${value}`, { defaultValue: value });
   if (TRANSLATED.has(field.key)) {
     const map = t(`values.${field.key}`, { returnObjects: true }) as Record<string, string>;

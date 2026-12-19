@@ -4,10 +4,6 @@
     "region": "eu-south-1",
     "entraTenantId": "DA-COMPILARE-tenant-id",
     "entraClientId": "DA-COMPILARE-client-id",
-    "fixedEgressIp": true,
-    "riferimentoTemplate": "{company} - {campaign} - {date}",
-    "campaignWhere": "",
-    "newCampaignType": "Fiera",
     "devOrigins": [
       "http://localhost:8081"
     ]
