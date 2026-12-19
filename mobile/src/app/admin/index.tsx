@@ -166,7 +166,7 @@ export default function Admin() {
                   {[c.ownerName, c.campaignName, formatDate(c.values.date as string, lang), typeof c.values.country === 'string' ? countryLabel(c.values.country, lang) : '']
                     .filter(Boolean).join(' · ')}
                 </Text>
-                <StatusBadges contact={c} />
+                <StatusBadges contact={c} showExport />
               </View>
               <Text style={s.chevron}>›</Text>
             </Pressable>
@@ -189,14 +189,9 @@ export default function Admin() {
             <Tile label={t('admin.total')} value={st.total} />
             <Tile label={t('admin.complete')} value={st.byStatus.ready ?? 0} />
             <Tile label={t('admin.drafts')} value={st.byStatus.draft ?? 0} />
-            <Tile label={t('admin.toExport')} value={pendingCount} alert={pendingCount > 0} />
+            <Tile label={t('admin.exportedCount')} value={(st.byExport.exported ?? 0) + (st.byExport.modified ?? 0)} />
           </View>
           <View style={s.grid}>
-            <Bars
-              title={t('admin.byExport')}
-              data={(['new', 'modified', 'exported'] as const).map((key) => ({ key, count: st.byExport[key] ?? 0 }))}
-              format={(k) => t(`status.exp_${k}`)}
-            />
             {!campaign ? <Bars title={t('admin.byCampaign')} data={st.byCampaign} /> : null}
             <Bars title={t('admin.byOwner')} data={st.byOwner} />
             <Bars title={t('admin.byProductLine')} data={st.byProductLine} format={label('productLines')} />
