@@ -2,6 +2,7 @@ import { FIELDS, SECTIONS } from '@app-fiere/shared';
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SignatureView } from '../../components/SignaturePad';
 import { StatusBadges } from '../../components/StatusBadges';
 import { Banner, Card } from '../../components/ui';
 import { adminCache } from '../../lib/adminCache';
@@ -26,6 +27,17 @@ export default function AdminContact() {
         <Text style={s.meta}>{t('form.lastEdit', { date: formatDateTime(c.updatedAt, lang) })}</Text>
         {c.exportedAt ? <Text style={s.meta}>{t('form.exportedOn', { date: formatDateTime(c.exportedAt, lang) })}</Text> : null}
       </Card>
+      <View style={{ gap: space.sm }}>
+        <Text style={s.section}>{t('form.signature')}</Text>
+        <Card style={{ gap: space.sm }}>
+          {c.signature ? (
+            <>
+              <SignatureView value={c.signature} />
+              <Text style={s.meta}>{t('form.signedOn', { date: formatDateTime(c.signature.signedAt, lang) })}</Text>
+            </>
+          ) : <Text style={s.meta}>{t('form.notSigned')}</Text>}
+        </Card>
+      </View>
       {SECTIONS.map((section) => (
         <View key={section} style={{ gap: space.sm }}>
           <Text style={s.section}>{t(`form.sections.${section}`)}</Text>

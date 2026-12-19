@@ -1,5 +1,5 @@
 import {
-  computeStats, contactsToCsv, exportState, FIELDS, needsExport, sortFairs, validateContact, validateValidity,
+  computeStats, contactsToCsv, exportState, FIELDS, needsExport, sanitizeSignature, sortFairs, validateContact, validateValidity,
   type AdminStats, type AppConfig, type Campaign, type Contact, type ContactStatus, type ContactValues, type Me,
 } from '@app-fiere/shared';
 import { randomUUID } from 'node:crypto';
@@ -91,6 +91,7 @@ export class Service {
       updatedAt,
       serverUpdatedAt: now,
       exportedAt: existing?.exportedAt,
+      signature: sanitizeSignature(body?.signature),
     };
     await this.repo.putContact(contact);
     return { contact, applied: true };

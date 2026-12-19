@@ -1,3 +1,5 @@
+import type { Signature } from './signature';
+
 export type FieldValue = string | string[] | boolean | null;
 export type ContactValues = Record<string, FieldValue>;
 
@@ -21,6 +23,8 @@ export interface Contact {
   deleted?: boolean;
   /** Ultima volta che la scheda è finita in un CSV esportato dall'admin. */
   exportedAt?: string;
+  /** Firma del cliente sull'informativa privacy (facoltativa). */
+  signature?: Signature;
 }
 
 /** Fiera creata dall'admin nell'app. Nei giorni "dal – al" è la fiera attiva sui telefoni. */

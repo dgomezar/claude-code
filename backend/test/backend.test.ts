@@ -59,6 +59,15 @@ describe('schede', () => {
     expect(r.contact.ownerEmail).toBe(anna.email);
   });
 
+  it('salva la firma valida e scarta quella non valida', async () => {
+    const svc = new Service(new MemRepo());
+    const signature = { paths: ['M1 1 L20 30'], width: 300, height: 150, signedAt: '2027-01-10T10:00:00Z' };
+    const ok = await svc.upsert(anna, ID, { values: { company: 'A' }, status: 'draft', signature });
+    expect(ok.contact.signature?.paths).toEqual(['M1 1 L20 30']);
+    const bad = await svc.upsert(anna, ID, { values: { company: 'A' }, status: 'draft', signature: { ...signature, paths: ['<x>'] } });
+    expect(bad.contact.signature).toBeUndefined();
+  });
+
   it('una scheda completa con campi mancanti viene rifiutata', async () => {
     const { svc } = setup();
     await expect(svc.upsert(anna, ID, { values: { company: 'X' }, status: 'ready' })).rejects.toMatchObject({ status: 422 });

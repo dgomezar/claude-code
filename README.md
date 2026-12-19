@@ -22,6 +22,8 @@ Lingue: italiano, inglese, spagnolo. Accesso con l'account Microsoft 365 azienda
 - **Fiera attiva automatica**: nei giorni "dal – al" impostati dall'admin la fiera viene selezionata da sola.
   Se due fiere si sovrappongono vince quella col periodo più breve. Il commerciale può sceglierne un'altra a mano:
   la scelta vale solo per quel giorno, poi si torna alla scelta automatica.
+- **Firma del cliente** sull'informativa privacy: un riquadro dove il cliente firma con il dito. Facoltativa.
+  La firma si salva nel cloud con la scheda e l'admin la vede nel dettaglio.
 - **Riferimento** generato dall'app, `RAGIONE SOCIALE - Fiera - AAAA-MM-GG`, visibile nella scheda e incluso nel CSV.
 - **Bozza** (si può salvare anche incompleta) oppure **Salva come completa** (servono tutti i campi obbligatori di Vtiger).
   Solo le schede complete entrano nel CSV.
@@ -58,6 +60,7 @@ Dopo i campi della scheda, in fondo al file ci sono queste colonne:
 | `Assegnato a` | nome e cognome del commerciale (come in Microsoft 365) |
 | `ImportatoDa` | `AppFiere <versione>` |
 | `IdImportato` | codice univoco della scheda (UUID) |
+| `Firma privacy`, `Data firma` | `Si`/`No` e data e ora della firma. L'immagine resta solo nell'app, perché Vtiger non la importa da CSV |
 | `Email commerciale`, `Stato scheda`, `Ultima modifica` | informative, non serve importarle |
 
 ### Import in Vtiger (marketing / admin CRM)
@@ -165,5 +168,6 @@ Servono un account Apple Developer (99 $/anno) e un account Google Play Console 
 2. **Doppioni nelle liste**: nell'app sono nascosti `(.031) CATA/Service (B2S)`, `OEM ALI`, `IGF - FORNITALIA` e `(TP) TIMOR EST`.
    Si tengono `.013`, `OEMALI`, `FORNITALIA` e `TL`. Da confermare con il marketing → `HIDDEN_VALUES` in `shared/src/picklists.ts`.
 3. **Provincia per USA**: l'elenco del CRM è incompleto (mancano CA, CO, MI, PA, VA…). Conviene completarlo in Vtiger e poi nell'app.
-4. **Collegamento diretto a Vtiger**: si può aggiungere in futuro senza cambiare l'app sui telefoni.
+4. **Firma**: oggi è facoltativa. Va resa obbligatoria per salvare la scheda come completa?
+5. **Collegamento diretto a Vtiger**: si può aggiungere in futuro senza cambiare l'app sui telefoni.
    Il backend invierebbe le schede via webservice al posto del CSV.
