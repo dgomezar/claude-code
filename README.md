@@ -175,10 +175,13 @@ Servono un account Apple Developer (99 $/anno) e un account Google Play Console 
 1. Sostituire `form.privacyText` in `mobile/src/i18n/it.ts`, `en.ts` e `es.ts` con il testo approvato.
 2. Mettere `PRIVACY_TEXT_IS_PLACEHOLDER = false` in `mobile/src/lib/appConfig.ts`.
 
-## Punti da confermare
+## Decisioni sulle liste
 
-1. **Doppioni nelle liste**: nell'app sono nascosti `(.031) CATA/Service (B2S)`, `OEM ALI`, `IGF - FORNITALIA` e `(TP) TIMOR EST`.
-   Si tengono `.013`, `OEMALI`, `FORNITALIA` e `TL`. Da confermare con il marketing → `HIDDEN_VALUES` in `shared/src/picklists.ts`.
-2. **Provincia per USA**: l'elenco del CRM è incompleto (mancano AL, AR, CA, CO, CT, ME, MI, MN, MO, MS, MT, OR, PA, RI, TN, VA, VT e DC). Conviene completarlo in Vtiger e poi nell'app.
-3. **Collegamento diretto a Vtiger**: si può aggiungere in futuro senza cambiare l'app sui telefoni.
+- **Doppioni nascosti** nell'app (confermato): `(.031) CATA/Service (B2S)`, `OEMALI`, `IGF - FORNITALIA`, `(TP) TIMOR EST` e la voce `????`.
+  Si usano `(.013) CATA/Service (B2S)`, `OEM ALI`, `FORNITALIA` e `(TL) TIMOR EST`. Si cambiano in `HIDDEN_VALUES`, `shared/src/picklists.ts`.
+- **Provincia per USA**: tutti i 50 stati più DC.
+
+## Punti aperti
+
+1. **Collegamento diretto a Vtiger**: si può aggiungere in futuro senza cambiare l'app sui telefoni.
    Il backend invierebbe le schede via webservice al posto del CSV.

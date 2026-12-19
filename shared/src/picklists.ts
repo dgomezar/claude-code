@@ -72,9 +72,11 @@ export const IT_PROVINCES = [
   'VA', 'VB', 'VC', 'VE', 'VI', 'VR', 'VS', 'VT', 'VV',
 ];
 
+/** Tutti i 50 stati USA più Washington DC (presenti anche nella Scheda Fiera di Vtiger). */
 export const US_STATES = [
-  'AK', 'AZ', 'DE', 'FL', 'GA', 'HI', 'IA', 'ID', 'IL', 'IN', 'KS', 'KY', 'LA', 'MA', 'MD', 'NC', 'ND',
-  'NE', 'NH', 'NJ', 'NM', 'NV', 'NY', 'OH', 'OK', 'SC', 'SD', 'TX', 'UT', 'WA', 'WI', 'WV', 'WY',
+  'AK', 'AL', 'AR', 'AZ', 'CA', 'CO', 'CT', 'DC', 'DE', 'FL', 'GA', 'HI', 'IA', 'ID', 'IL', 'IN', 'KS',
+  'KY', 'LA', 'MA', 'MD', 'ME', 'MI', 'MN', 'MO', 'MS', 'MT', 'NC', 'ND', 'NE', 'NH', 'NJ', 'NM', 'NV',
+  'NY', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VA', 'VT', 'WA', 'WI', 'WV', 'WY',
 ];
 
 /** Valore di Provincia usato per tutti i contatti esteri (fuori da Italia e USA). */
@@ -87,7 +89,7 @@ export const FOREIGN_STATE = 'EE';
  */
 export const HIDDEN_VALUES: Record<string, string[]> = {
   industry: ['(.031) CATA/Service (B2S)'],
-  cf_1564: ['OEM ALI', 'IGF - FORNITALIA'],
+  cf_1564: ['OEMALI', 'IGF - FORNITALIA'],
   bill_country: ['(TP) TIMOR EST', '????'],
 };
 
