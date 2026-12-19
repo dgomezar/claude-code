@@ -11,3 +11,4 @@ export * from './csv';
 export * from './sync';
 export * from './fairs';
 export * from './export';
+export * from './signature';

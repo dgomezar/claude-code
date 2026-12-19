@@ -1,6 +1,6 @@
 import {
   buildRiferimento, FIELDS, newContactValues, SECTIONS, stateAfterCountryChange, validateContact,
-  type Contact, type ContactStatus, type ContactValues, type FieldValue,
+  type Contact, type ContactStatus, type Signature, type ContactValues, type FieldValue,
 } from '@app-fiere/shared';
 import { randomUUID } from 'expo-crypto';
 import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FieldInput } from '../../components/FieldInput';
+import { SignaturePad } from '../../components/SignaturePad';
 import { StatusBadges } from '../../components/StatusBadges';
 import { Banner, Button, Card } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
@@ -32,6 +33,8 @@ export default function ContactForm() {
   const [values, setValues] = useState<ContactValues>(() => existing?.values ?? newContactValues({
     campaignId: activeFair?.id,
   }));
+  const [signature, setSignature] = useState<Signature | undefined>(existing?.signature);
+  const [drawing, setDrawing] = useState(false);
   const [changed, setChanged] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -88,6 +91,7 @@ export default function ContactForm() {
       ownerName: existing?.ownerName ?? session!.name,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
+      signature,
     };
     await saveContact(contact);
     setSaving(false);
@@ -117,7 +121,7 @@ export default function ContactForm() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       <Stack.Screen options={{ title: isNew ? t('nav.newContact') : t('nav.editContact') }} />
-      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" scrollEnabled={!drawing}>
         {existing ? (
           <Card style={{ gap: space.sm }}>
             <StatusBadges contact={existing} />
@@ -141,6 +145,9 @@ export default function ContactForm() {
               {FIELDS.filter((f) => f.section === section).map((f) => (
                 <FieldInput key={f.key} field={f} values={values} config={config} error={errors[f.key]} onChange={onChange} />
               ))}
+              {section === 'info' ? (
+                <SignaturePad value={signature} onDrawing={setDrawing} onChange={(v) => { setChanged(true); setSignature(v); }} />
+              ) : null}
             </Card>
           </View>
         ))}

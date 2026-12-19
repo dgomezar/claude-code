@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  pointsToPath, sanitizeSignature, signatureToSvg,
   autoFair, buildRiferimento, computeStats, contactsToCsv, exportState, FIELD_BY_KEY, getOptions, needsExport,
   newContactValues, sortFairs, stateAfterCountryChange, toggleMulti, validateContact, validateValidity, type Contact,
 } from '../src';
@@ -126,5 +127,29 @@ describe('fiere con validità', () => {
     expect(validateValidity('2027-01-10', '2027-01-12')).toBeNull();
     expect(validateValidity('2027-01-12', '2027-01-10')).toBe('range');
     expect(validateValidity('2027-02-30', '2027-03-01')).toBe('date');
+  });
+});
+
+describe('firma privacy', () => {
+  const sig = { paths: [pointsToPath([{ x: 1.4, y: 2.6 }, { x: 10, y: 20 }])], width: 300, height: 150, signedAt: '2026-12-19T10:00:00Z' };
+  it('converte i punti in tratti e accetta una firma valida', () => {
+    expect(sig.paths[0]).toBe('M1 3 L10 20');
+    expect(sanitizeSignature(sig)).toEqual({ ...sig, signedAt: '2026-12-19T10:00:00.000Z' });
+  });
+  it('rifiuta firme non valide o troppo grandi', () => {
+    expect(sanitizeSignature(undefined)).toBeUndefined();
+    expect(sanitizeSignature({ ...sig, paths: ['<script>'] })).toBeUndefined();
+    expect(sanitizeSignature({ ...sig, paths: [] })).toBeUndefined();
+    expect(sanitizeSignature({ ...sig, width: 0 })).toBeUndefined();
+    expect(sanitizeSignature({ ...sig, paths: Array(400).fill('M1 1' + ' L1000 1000'.repeat(20)) })).toBeUndefined();
+  });
+  it('nel CSV compare solo "Firma privacy" e la data', () => {
+    const c = { id: 'x', values: {}, status: 'ready' as const, ownerEmail: 'a@b.c', ownerName: 'A', createdAt: '', updatedAt: '', signature: sig };
+    const [head, row] = contactsToCsv([c]).replace('\uFEFF', '').trim().split('\r\n');
+    const h = head.split(';'), r = row.split(';');
+    expect(r[h.indexOf('Firma privacy')]).toBe('Si');
+    expect(r[h.indexOf('Data firma')]).toBe(sig.signedAt);
+    expect(row).not.toContain('M1 3');
+    expect(signatureToSvg(sig)).toContain('<path d="M1 3 L10 20"/>');
   });
 });
