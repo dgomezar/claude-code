@@ -4,6 +4,7 @@
     "region": "eu-south-1",
     "entraTenantId": "DA-COMPILARE-tenant-id",
     "entraClientId": "DA-COMPILARE-client-id",
+    "mailFrom": "",
     "devOrigins": [
       "http://localhost:8081"
     ]

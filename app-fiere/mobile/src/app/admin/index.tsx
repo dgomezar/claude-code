@@ -18,6 +18,7 @@ import { saveCsv } from '../../lib/saveCsv';
 import { colors, radius, space } from '../../lib/theme';
 
 type Tab = 'summary' | 'contacts' | 'fairs';
+type Delivery = 'download' | 'email';
 
 export default function Admin() {
   const { t, i18n } = useTranslation();
@@ -35,6 +36,7 @@ export default function Admin() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [delivery, setDelivery] = useState<Delivery>('download');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -64,10 +66,17 @@ export default function Admin() {
 
   /** Scarica il CSV per Vtiger; le schede incluse vengono segnate come "Esportata". */
   async function exportCsv(scope: 'pending' | 'all') {
+    if (delivery === 'email' && demo) return notify(t('admin.emailDemo'));
     if (scope === 'pending' && pendingCount === 0) return notify(t('admin.exportNone'));
     if (scope === 'all' && !(await confirm(t('admin.exportAllTitle'), t('admin.exportAllBody'), t('admin.export'), t('common.cancel')))) return;
     setExporting(true);
     try {
+      if (delivery === 'email') {
+        const r = await api.admin.emailCsv({ campaign, scope });
+        notify(r.count === 0 ? t('admin.exportNone') : t('admin.emailSent', { count: r.count, email: r.sentTo }));
+        load();
+        return;
+      }
       let csv: string;
       let count: number;
       if (demo) {
@@ -83,7 +92,7 @@ export default function Admin() {
       notify(t('admin.exportDone', { count }));
       if (!demo) load();
     } catch (e: any) {
-      notify(e?.message ?? String(e));
+      notify(e?.code === 'email_not_configured' ? t('admin.emailNotConfigured') : e?.message ?? String(e));
     } finally {
       setExporting(false);
     }
@@ -112,6 +121,12 @@ export default function Admin() {
           <Text style={s.chevron}>▾</Text>
         </Pressable>
       </View>
+      <Segmented<Delivery>
+        value={delivery}
+        onChange={setDelivery}
+        options={[{ value: 'download', label: t('admin.deliveryDownload') }, { value: 'email', label: t('admin.deliveryEmail') }]}
+      />
+      {delivery === 'email' ? <Text style={s.meta}>{t('admin.emailHint', { email: session?.email ?? '' })}</Text> : null}
       <View style={s.toolbar}>
         <Button title={t('admin.exportPending', { count: pendingCount })} onPress={() => exportCsv('pending')} loading={exporting} style={{ flexGrow: 1 }} />
         <Button title={t('admin.exportAll')} variant="secondary" onPress={() => exportCsv('all')} disabled={exporting} style={{ flexGrow: 1 }} />

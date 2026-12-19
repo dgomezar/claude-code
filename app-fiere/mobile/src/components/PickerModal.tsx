@@ -1,3 +1,4 @@
+import { normalizeCustomValue } from '@app-fiere/shared';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -7,8 +8,10 @@ import { Button } from './ui';
 
 export interface PickerOption { value: string; label: string }
 
-/** Lista a schermo intero con ricerca: per Nazione, Competitor, Categoria, Assegnato a… */
-export function PickerModal({ visible, title, options, selected, multiple, searchable, onChange, onClose, toggle }: {
+type Row = { kind: 'header'; key: string; label: string } | { kind: 'option'; key: string; option: PickerOption } | { kind: 'add'; key: string; value: string };
+
+/** Lista a schermo intero con ricerca: per Nazione, Competitor, Categoria… */
+export function PickerModal({ visible, title, options, selected, multiple, searchable, onChange, onClose, toggle, featured, allowCustom }: {
   visible: boolean;
   title: string;
   options: PickerOption[];
@@ -19,14 +22,31 @@ export function PickerModal({ visible, title, options, selected, multiple, searc
   onClose: () => void;
   /** Regola di selezione multipla (valori esclusivi). */
   toggle?: (current: string[], value: string) => string[];
+  /** Valori più usati, in cima alla lista quando non si sta cercando. */
+  featured?: string[];
+  /** Mostra "Aggiungi …" per un nome che non è nell'elenco. */
+  allowCustom?: boolean;
 }) {
   const { t } = useTranslation();
   const [q, setQ] = useState('');
-  const filtered = useMemo(() => {
+  const rows = useMemo<Row[]>(() => {
     const s = q.trim().toLowerCase();
-    if (!s) return options;
-    return options.filter((o) => o.label.toLowerCase().includes(s) || o.value.toLowerCase().includes(s));
-  }, [q, options]);
+    const opt = (o: PickerOption, prefix = ''): Row => ({ kind: 'option', key: prefix + o.value, option: o });
+    if (s) {
+      const found = options.filter((o) => o.label.toLowerCase().includes(s) || o.value.toLowerCase().includes(s));
+      const custom = allowCustom ? normalizeCustomValue(q) : '';
+      const exists = options.some((o) => o.value.toUpperCase() === custom || o.label.toUpperCase() === custom);
+      return [...(custom && !exists ? [{ kind: 'add', key: '__add', value: custom } as Row] : []), ...found.map((o) => opt(o))];
+    }
+    const top = (featured ?? []).map((v) => options.find((o) => o.value === v)).filter((o): o is PickerOption => !!o);
+    if (top.length === 0) return options.map((o) => opt(o));
+    return [
+      { kind: 'header', key: '__h1', label: t('common.frequent') },
+      ...top.map((o) => opt(o, 'top:')),
+      { kind: 'header', key: '__h2', label: t('common.allValues') },
+      ...options.map((o) => opt(o)),
+    ];
+  }, [q, options, featured, allowCustom, t]);
 
   const pick = (v: string) => {
     if (!multiple) {
@@ -48,7 +68,7 @@ export function PickerModal({ visible, title, options, selected, multiple, searc
         {searchable || options.length > 12 ? (
           <TextInput
             style={s.search}
-            placeholder={t('common.search')}
+            placeholder={allowCustom ? t('common.searchOrAdd') : t('common.search')}
             value={q}
             onChangeText={setQ}
             autoCorrect={false}
@@ -57,14 +77,22 @@ export function PickerModal({ visible, title, options, selected, multiple, searc
           />
         ) : null}
         <FlatList
-          data={filtered}
-          keyExtractor={(o) => o.value}
+          data={rows}
+          keyExtractor={(r) => r.key}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => {
-            const on = selected.includes(item.value);
+          renderItem={({ item: r }) => {
+            if (r.kind === 'header') return <Text style={s.header2}>{r.label}</Text>;
+            if (r.kind === 'add') {
+              return (
+                <Pressable onPress={() => { pick(r.value); setQ(''); }} style={({ pressed }) => [s.row, pressed && { backgroundColor: '#F0F1F4' }]}>
+                  <Text style={[s.rowText, s.add]}>＋ {t('common.addCustom', { value: r.value })}</Text>
+                </Pressable>
+              );
+            }
+            const on = selected.includes(r.option.value);
             return (
-              <Pressable onPress={() => pick(item.value)} style={({ pressed }) => [s.row, pressed && { backgroundColor: '#F0F1F4' }]}>
-                <Text style={[s.rowText, on && s.rowTextOn]}>{item.label}</Text>
+              <Pressable onPress={() => pick(r.option.value)} style={({ pressed }) => [s.row, pressed && { backgroundColor: '#F0F1F4' }]}>
+                <Text style={[s.rowText, on && s.rowTextOn]}>{r.option.label}</Text>
                 {on ? <Text style={s.check}>✓</Text> : null}
               </Pressable>
             );
@@ -91,6 +119,8 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: 14, minHeight: 48 },
   rowText: { flex: 1, fontSize: 16, color: colors.text },
   rowTextOn: { fontWeight: '700', color: colors.primaryDark },
+  header2: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xs },
+  add: { color: colors.primary, fontWeight: '700' },
   check: { fontSize: 18, color: colors.primary, fontWeight: '700' },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: space.lg },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

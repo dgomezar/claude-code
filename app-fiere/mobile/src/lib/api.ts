@@ -43,6 +43,9 @@ export const api = {
     stats: (q: AdminQuery) => request<AdminStats>('GET', '/admin/stats' + qs({ ...q })),
     /** Genera il CSV e segna le schede incluse come esportate. */
     exportCsv: (body: { campaign?: string; scope: 'pending' | 'all' }) => request<{ csv: string; count: number }>('POST', '/admin/export', body),
+    /** Il server invia il CSV all'email dell'admin loggato (presa dal token Microsoft). */
+    emailCsv: (body: { campaign?: string; scope: 'pending' | 'all' }) =>
+      request<{ count: number; sentTo: string }>('POST', '/admin/export', { ...body, delivery: 'email' }),
     createFair: (body: { name: string } & FairValidity) => request<Campaign>('POST', '/admin/fairs', body),
     updateFair: (id: string, body: { name: string } & FairValidity) => request<Campaign>('PUT', `/admin/fairs/${encodeURIComponent(id)}`, body),
     deleteFair: (id: string) => request<{ ok: true }>('DELETE', `/admin/fairs/${encodeURIComponent(id)}`),

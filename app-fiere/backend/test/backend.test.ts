@@ -1,3 +1,4 @@
+import { buildMime } from '../src/lib/mailer';
 import { describe, expect, it } from 'vitest';
 import type { Campaign } from '@app-fiere/shared';
 import { callerFromClaims, parseListClaim } from '../src/lib/auth';
@@ -119,6 +120,36 @@ describe('export CSV', () => {
     expect((await svc.exportCsv({})).count).toBe(0);
     expect((await svc.exportCsv({ scope: 'all' })).count).toBe(1);
     expect((await svc.adminStats({})).byExport).toEqual({ new: 0, exported: 1, modified: 0 });
+  });
+
+  it("via email: va all'indirizzo dell'admin loggato e segna come esportate solo se l'invio riesce", async () => {
+    const repo = new MemRepo();
+    const sent: any[] = [];
+    let fail = true;
+    const svc = new Service(repo, { send: async (m) => { if (fail) throw new Error('ses down'); sent.push(m); } });
+    await svc.upsert(anna, ID, { values: readyValues, status: 'ready', updatedAt: '2026-12-01T10:00:00Z' });
+    await expect(svc.emailCsv(admin, {})).rejects.toThrow('ses down');
+    expect(repo.contacts.get(ID)!.exportedAt).toBeUndefined();
+    fail = false;
+    const r = await svc.emailCsv(admin, {});
+    expect(r).toEqual({ count: 1, sentTo: admin.email });
+    expect(sent[0].to).toBe(admin.email);
+    expect(sent[0].attachment.content).toContain('Forno Bianchi');
+    expect(repo.contacts.get(ID)!.exportedAt).toBeTruthy();
+    expect((await svc.emailCsv(admin, {})).count).toBe(0);
+    expect(sent.length).toBe(1);
+  });
+
+  it('senza mittente configurato l\'invio email risponde 503', async () => {
+    await expect(setup().svc.emailCsv(admin, {})).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('il messaggio MIME contiene testo e allegato in base64', () => {
+    const mime = buildMime('App <a@b.it>', { to: 'x@y.it', subject: 'Schede – export', text: 'ciao', attachment: { filename: 'f.csv', contentType: 'text/csv', content: 'a;b' } }, 'BND');
+    expect(mime).toContain('Subject: =?UTF-8?B?');
+    expect(mime).toContain('filename="f.csv"');
+    expect(mime).toContain(Buffer.from('a;b').toString('base64'));
+    expect(mime.trim().endsWith('--BND--')).toBe(true);
   });
 
   it("una scheda modificata dopo l'export torna nel CSV successivo e conserva la data di export", async () => {

@@ -25,6 +25,10 @@ export interface FieldDef {
   searchable?: boolean;
   /** Le opzioni hanno una traduzione in values.<key>.<valore>. */
   translatedOptions?: boolean;
+  /** Valori più usati, mostrati in cima alla lista. */
+  featured?: string[];
+  /** Si possono aggiungere nomi che non sono nell'elenco. */
+  allowCustom?: boolean;
 }
 
 export const SECTIONS: SectionKey[] = ['info', 'registry', 'actions', 'customer'];
@@ -43,7 +47,8 @@ export const FIELDS: FieldDef[] = [
   { key: 'email', vtiger: 'cf_1515', type: 'email', section: 'registry', required: true },
   { key: 'phone', vtiger: 'cf_1520', type: 'phone', section: 'registry' },
   { key: 'role', vtiger: 'cf_1522', type: 'text', section: 'registry' },
-  { key: 'category', vtiger: 'industry', type: 'select', section: 'registry', options: CATEGORIES, searchable: true, translatedOptions: true },
+  { key: 'category', vtiger: 'industry', type: 'select', section: 'registry', options: CATEGORIES, searchable: true, translatedOptions: true,
+    featured: ['(.004) Dealer non fidelizzato (B2D)', '(.009) Catene di ristorazione (B2K)', '(.011) Utilizzatore Finale Professionale (B2B)', '(.013) CATA/Service (B2S)'] },
   { key: 'country', vtiger: 'bill_country', type: 'country', section: 'registry', required: true, options: COUNTRIES.map((c) => c.value), searchable: true },
   { key: 'state', vtiger: 'bill_state', type: 'state', section: 'registry', searchable: true },
   { key: 'city', vtiger: 'bill_city', type: 'text', section: 'registry' },
@@ -66,8 +71,8 @@ export const FIELDS: FieldDef[] = [
   { key: 'locations', vtiger: 'cf_1574', type: 'number', section: 'customer' },
   { key: 'showroom', vtiger: 'cf_1572', type: 'select', section: 'customer', options: YES_NO, translatedOptions: true },
   { key: 'service', vtiger: 'cf_1570', type: 'select', section: 'customer', options: YES_NO, translatedOptions: true },
-  { key: 'competitors', vtiger: 'cf_1564', type: 'multiselect', section: 'customer', options: COMPETITORS, searchable: true },
-  { key: 'otherBrands', vtiger: 'cf_1566', type: 'multiselect', section: 'customer', options: NON_COMPETITOR_BRANDS, searchable: true },
+  { key: 'competitors', vtiger: 'cf_1564', type: 'multiselect', section: 'customer', options: COMPETITORS, searchable: true, allowCustom: true },
+  { key: 'otherBrands', vtiger: 'cf_1566', type: 'multiselect', section: 'customer', options: NON_COMPETITOR_BRANDS, searchable: true, allowCustom: true },
 ];
 
 export const FIELD_BY_KEY: Record<string, FieldDef> = Object.fromEntries(FIELDS.map((f) => [f.key, f]));

@@ -4,6 +4,7 @@ import {
 } from '@app-fiere/shared';
 import { randomUUID } from 'node:crypto';
 import type { Caller } from './auth';
+import type { Mailer } from './mailer';
 import type { Repo, StoredContact } from './repo';
 
 export class HttpError extends Error {
@@ -23,7 +24,7 @@ export function sanitizeValues(input: unknown): ContactValues {
     const v = src[f.key];
     if (f.type === 'checkbox') out[f.key] = v === true;
     else if (f.type === 'multiselect') {
-      out[f.key] = Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 200)))] : [];
+      out[f.key] = Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').map((x) => x.replace(/\|##\|/g, ' ').trim().slice(0, 200)).filter(Boolean))] : [];
     } else if (typeof v === 'string') out[f.key] = v.trim().slice(0, MAX_TEXT);
     else out[f.key] = null;
   }
@@ -45,7 +46,7 @@ export interface ExportRequest extends AdminFilter {
 }
 
 export class Service {
-  constructor(private repo: Repo) {}
+  constructor(private repo: Repo, private mailer?: Mailer) {}
 
   async config(): Promise<AppConfig> {
     const { fairs, updatedAt } = await this.repo.listFairs();
@@ -132,13 +133,48 @@ export class Service {
    * CSV per l'import in Vtiger. Contiene solo schede complete; con scope "pending" (predefinito) solo
    * quelle mai esportate o modificate dopo l'ultimo export. Le schede incluse vengono segnate come esportate.
    */
-  async exportCsv(req: ExportRequest, appVersion = ''): Promise<{ csv: string; count: number }> {
+  private async buildExport(req: ExportRequest, appVersion: string) {
     const list = (await this.adminList({ ...req, status: 'ready' }))
       .filter((c) => req.scope === 'all' || needsExport(c));
     const cfg = await this.config();
     const csv = contactsToCsv(list, { campaigns: cfg.campaigns, importedBy: `AppFiere ${appVersion}`.trim() });
+    const fair = req.campaign ? cfg.campaigns.find((c) => c.id === req.campaign)?.name : undefined;
+    return { list, csv, fair };
+  }
+
+  /** CSV da scaricare; le schede incluse vengono segnate come esportate. */
+  async exportCsv(req: ExportRequest, appVersion = ''): Promise<{ csv: string; count: number }> {
+    const { list, csv } = await this.buildExport(req, appVersion);
     if (list.length > 0) await this.repo.markExported(list.map((c) => c.id), new Date().toISOString());
     return { csv, count: list.length };
+  }
+
+  /**
+   * CSV inviato per email all'admin che lo chiede (indirizzo preso dal login Microsoft, mai dalla richiesta).
+   * Le schede vengono segnate come esportate solo se l'invio riesce.
+   */
+  async emailCsv(caller: Caller, req: ExportRequest, appVersion = ''): Promise<{ count: number; sentTo: string }> {
+    if (!this.mailer) throw new HttpError(503, 'email_not_configured');
+    const { list, csv, fair } = await this.buildExport(req, appVersion);
+    if (list.length === 0) return { count: 0, sentTo: caller.email };
+    const day = new Date().toISOString().slice(0, 10);
+    await this.mailer.send({
+      to: caller.email,
+      subject: `Schede fiera – export CSV ${day}${fair ? ` – ${fair}` : ''} (${list.length})`,
+      text: [
+        `Ciao ${caller.name},`,
+        '',
+        `in allegato ${list.length} ${list.length === 1 ? 'scheda' : 'schede'} da importare in Vtiger (modulo Schedafiera).`,
+        `Fiera: ${fair ?? 'tutte'} · ${req.scope === 'all' ? 'tutte le schede complete' : 'solo nuove e modificate'}.`,
+        '',
+        'Import: separatore ";", codifica UTF-8, gestione doppioni con il campo IdImportato.',
+        '',
+        'App Fiere',
+      ].join('\n'),
+      attachment: { filename: `schede-fiera-${day}.csv`, contentType: 'text/csv; charset=UTF-8', content: csv },
+    });
+    await this.repo.markExported(list.map((c) => c.id), new Date().toISOString());
+    return { count: list.length, sentTo: caller.email };
   }
 
   // ---------- Fiere ----------

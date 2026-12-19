@@ -1,9 +1,13 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { callerFromClaims } from './lib/auth';
+import { SesMailer } from './lib/mailer';
 import { DynamoRepo } from './lib/repo';
 import { HttpError, Service, type AdminFilter } from './lib/service';
 
-const service = new Service(new DynamoRepo(process.env.CONTACTS_TABLE!, process.env.META_TABLE!));
+const service = new Service(
+  new DynamoRepo(process.env.CONTACTS_TABLE!, process.env.META_TABLE!),
+  process.env.MAIL_FROM ? new SesMailer(process.env.MAIL_FROM) : undefined,
+);
 
 function json(status: number, body: unknown): APIGatewayProxyResultV2 {
   return { statusCode: status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
@@ -46,7 +50,9 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): P
         return json(200, await service.adminStats(filterFrom(qs)));
       case 'POST /admin/export': {
         const b = parseBody(event);
-        return json(200, await service.exportCsv({ campaign: b.campaign, scope: b.scope === 'all' ? 'all' : 'pending' }, process.env.APP_VERSION));
+        const req = { campaign: b.campaign, scope: b.scope === 'all' ? 'all' as const : 'pending' as const };
+        if (b.delivery === 'email') return json(200, await service.emailCsv(caller, req, process.env.APP_VERSION));
+        return json(200, await service.exportCsv(req, process.env.APP_VERSION));
       }
       case 'POST /admin/fairs':
         return json(201, await service.createFair(parseBody(event)));
