@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  normalizeCustomValue,
   pointsToPath, sanitizeSignature, signatureToSvg,
   autoFair, buildRiferimento, computeStats, contactsToCsv, exportState, FIELD_BY_KEY, getOptions, needsExport,
   newContactValues, sortFairs, stateAfterCountryChange, toggleMulti, validateContact, validateValidity, type Contact,
@@ -151,5 +152,17 @@ describe('firma privacy', () => {
     expect(r[h.indexOf('Data firma')]).toBe(sig.signedAt);
     expect(row).not.toContain('M1 3');
     expect(signatureToSvg(sig)).toContain('<path d="M1 3 L10 20"/>');
+  });
+});
+
+describe('nomi aggiunti a mano e valori frequenti', () => {
+  it('normalizza il nome e lo mantiene tra le opzioni', () => {
+    expect(normalizeCustomValue('  forni  rossi |##| x; ')).toBe('FORNI ROSSI X');
+    const f = FIELD_BY_KEY.competitors;
+    expect(getOptions(f, { competitors: ['FORNI ROSSI'] })).toContain('FORNI ROSSI');
+    expect(getOptions(FIELD_BY_KEY.category, { category: 'INVENTATA' })).not.toContain('INVENTATA');
+  });
+  it('le categorie frequenti esistono nella lista', () => {
+    for (const v of FIELD_BY_KEY.category.featured ?? []) expect(FIELD_BY_KEY.category.options).toContain(v);
   });
 });

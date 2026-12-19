@@ -9,6 +9,7 @@ import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
@@ -23,6 +24,8 @@ export class AppFiereStack extends cdk.Stack {
     const ctx = (k: string) => this.node.tryGetContext(k);
     const tenantId: string = ctx('entraTenantId');
     const clientId: string = ctx('entraClientId');
+    /** Mittente delle email di export (indirizzo o dominio verificato in Amazon SES). Vuoto = invio email disattivato. */
+    const mailFrom: string = ctx('mailFrom') ?? '';
 
     // ---------- Dati ----------
     const contacts = new dynamodb.Table(this, 'Contacts', {
@@ -87,10 +90,17 @@ export class AppFiereStack extends cdk.Stack {
         META_TABLE: meta.tableName,
         NODE_OPTIONS: '--enable-source-maps',
         APP_VERSION,
+        ...(mailFrom ? { MAIL_FROM: mailFrom } : {}),
       },
     });
     contacts.grantReadWriteData(apiFn);
     meta.grantReadWriteData(apiFn);
+    if (mailFrom) {
+      apiFn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['ses:SendEmail', 'ses:SendRawEmail'],
+        resources: [`arn:${cdk.Aws.PARTITION}:ses:${cdk.Aws.REGION}:${cdk.Aws.ACCOUNT_ID}:identity/*`],
+      }));
+    }
 
     const authorizer = new HttpJwtAuthorizer('Entra', `https://login.microsoftonline.com/${tenantId}/v2.0`, {
       jwtAudience: [clientId, `api://${clientId}`],

@@ -7,6 +7,7 @@ import { confirm, notify } from '../lib/confirm';
 import { useData } from '../lib/data';
 import { formatRange } from '../lib/format';
 import { colors, radius, space } from '../lib/theme';
+import { DateField } from './DateField';
 import { Badge, Banner, Button, Card, type Tone } from './ui';
 
 type Editing = { mode: 'new' } | { mode: 'edit'; campaign: Campaign } | null;
@@ -111,8 +112,8 @@ function FairEditor({ editing, onClose }: { editing: NonNullable<Editing>; onClo
           <Text style={s.hint}>{t('fairs.createHint')}</Text>
           <Field label={t('fairs.name')} value={name} onChange={setName} placeholder="Host 2027" />
           <View style={{ flexDirection: 'row', gap: space.md }}>
-            <View style={{ flex: 1 }}><Field label={t('fairs.from')} value={from} onChange={setFrom} placeholder="AAAA-MM-GG" /></View>
-            <View style={{ flex: 1 }}><Field label={t('fairs.to')} value={to} onChange={setTo} placeholder="AAAA-MM-GG" /></View>
+            <View style={{ flex: 1 }}><DateField label={t('fairs.from')} value={from} onChange={(v) => { setFrom(v); if (to < v) setTo(v); }} /></View>
+            <View style={{ flex: 1 }}><DateField label={t('fairs.to')} value={to} onChange={setTo} /></View>
           </View>
           {error ? <Banner text={error} tone="danger" /> : null}
           <Button title={existing ? t('common.save') : t('fairs.new')} onPress={save} loading={busy} />

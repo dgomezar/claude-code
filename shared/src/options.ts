@@ -15,7 +15,15 @@ export function getOptions(field: FieldDef, values: ContactValues = {}): string[
   const hidden = new Set(HIDDEN_VALUES[field.vtiger] ?? []);
   const current = values[field.key];
   const keep = new Set(Array.isArray(current) ? current : typeof current === 'string' ? [current] : []);
-  return base.filter((v) => !hidden.has(v) || keep.has(v));
+  const out = base.filter((v) => !hidden.has(v) || keep.has(v));
+  // Nomi aggiunti a mano (campi con allowCustom): restano visibili e selezionati.
+  if (field.allowCustom) for (const v of keep) if (!out.includes(v)) out.push(v);
+  return out;
+}
+
+/** Pulisce un nome inserito a mano: maiuscolo come gli elenchi del CRM, senza il separatore dei multiselect. */
+export function normalizeCustomValue(input: string): string {
+  return input.replace(/\|##\|/g, ' ').replace(/[|;\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 100);
 }
 
 /** Provincia dipende dalla Nazione: province italiane, stati USA, altrimenti solo "EE" (estero). */

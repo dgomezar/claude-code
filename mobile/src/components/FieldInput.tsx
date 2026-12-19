@@ -1,11 +1,12 @@
 import {
-  getOptions, sortFairs, todayIso, toggleMulti, type AppConfig, type ContactValues, type FieldDef, type FieldValue, type ValidationError,
+  getOptions, sortFairs, toggleMulti, type AppConfig, type ContactValues, type FieldDef, type FieldValue, type ValidationError,
 } from '@app-fiere/shared';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 import { fairLabel, optionLabel } from '../lib/format';
 import { colors, radius, space } from '../lib/theme';
+import { DateField } from './DateField';
 import { PickerModal, type PickerOption } from './PickerModal';
 import { Chip } from './ui';
 
@@ -50,6 +51,10 @@ function FieldInputImpl({ field, values, config, error, onChange }: Props) {
     );
   }
 
+  if (field.type === 'date') {
+    return <DateField label={label} value={typeof value === 'string' ? value : null} onChange={(v) => onChange(field.key, v)} error={error ? t(`errors.${error}`) : undefined} />;
+  }
+
   if (['text', 'email', 'phone', 'number', 'textarea', 'date'].includes(field.type)) {
     const multiline = field.type === 'textarea';
     return (
@@ -65,15 +70,9 @@ function FieldInputImpl({ field, values, config, error, onChange }: Props) {
             autoCorrect={multiline}
             autoComplete={field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'off'}
             multiline={multiline}
-            placeholder={field.type === 'date' ? 'AAAA-MM-GG' : undefined}
             placeholderTextColor={colors.muted}
             textAlignVertical={multiline ? 'top' : 'center'}
           />
-          {field.type === 'date' ? (
-            <Pressable style={s.todayBtn} onPress={() => onChange(field.key, todayIso())}>
-              <Text style={s.todayText}>⟳</Text>
-            </Pressable>
-          ) : null}
         </View>
         {errorText}
       </View>
@@ -130,6 +129,8 @@ function FieldInputImpl({ field, values, config, error, onChange }: Props) {
         selected={selected}
         multiple={multiple}
         searchable={field.searchable}
+        featured={field.featured}
+        allowCustom={field.allowCustom}
         toggle={(cur, v) => toggleMulti(field.vtiger, cur, v)}
         onChange={(vals) => onChange(field.key, multiple ? vals : vals[0] ?? null)}
         onClose={() => setOpen(false)}
@@ -158,6 +159,4 @@ const s = StyleSheet.create({
   chevron: { fontSize: 22, color: colors.muted },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, gap: space.md },
   switchLabel: { flex: 1, fontSize: 16, color: colors.text },
-  todayBtn: { width: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
-  todayText: { fontSize: 20, color: colors.primary },
 });

@@ -31,6 +31,9 @@ Lingue: italiano, inglese, spagnolo. Accesso con l'account Microsoft 365 azienda
   La sincronizzazione avviene all'avvio, al ritorno in app e ogni 2 minuti.
 - Elenco con ricerca e filtri, con lo stato di ogni scheda: Bozza / Completa, e Da esportare / Esportata / Modificata dopo l'export.
   Si può modificare una scheda anche dopo. Una scheda già esportata non si può più eliminare dall'app.
+- **Data** con calendario: è già impostata a oggi e si cambia toccandola.
+- **Categoria**: le più usate (.004, .009, .011 B2B, .013) sono in cima alla lista. Si cambiano in `featured` in `shared/src/fields.ts`.
+- **Competitor** e **Brand non competitor**: se un nome non è nell'elenco, lo si scrive nella ricerca e si tocca "Aggiungi".
 - Provincia legata alla Nazione: province italiane, stati USA, altrimenti `EE`. "Nessuno" e "Non definito" escludono gli altri valori.
 - Lingua dell'app: quella del telefono oppure scelta a mano (IT/EN/ES). I valori nel CSV restano sempre quelli del CRM, in italiano.
 
@@ -44,6 +47,8 @@ Lingue: italiano, inglese, spagnolo. Accesso con l'account Microsoft 365 azienda
 - **Esporta nuove e modificate (N)**: scarica il CSV con le schede complete mai esportate o modificate dopo l'ultimo export.
   Le schede incluse diventano "Esportata". Si può filtrare per fiera.
 - **Esporta tutte le complete**: scarica di nuovo tutto, per esempio se un import è andato storto.
+- **Scarica file / Invia a me per email**: il CSV si può scaricare oppure ricevere come allegato.
+  L'email va sempre all'indirizzo dell'admin che ha fatto login con Microsoft 365. Serve Amazon SES (vedi sotto).
 
 ## Il file CSV
 
@@ -72,6 +77,10 @@ Dopo i campi della scheda, in fondo al file ci sono queste colonne:
 4. **Gestione doppioni**: unire in base a `IdImportato`. Così una scheda modificata dopo l'export aggiorna il record esistente
    invece di crearne uno nuovo.
 5. `Assegnato a`: Vtiger lo abbina se il nome coincide con quello dell'utente CRM. Altrimenti sceglierlo nell'import.
+
+**Nomi aggiunti a mano** (Competitor e Brand): nel CSV arrivano in maiuscolo come gli altri.
+Se Vtiger non accetta all'import un valore che non esiste nel suo menu a tendina, bisogna aggiungerlo prima in Vtiger.
+Conviene verificarlo al primo import.
 
 I valori dei menu a tendina sono in `shared/src/picklists.ts` e **devono restare uguali a quelli di Vtiger**.
 Se nel CRM si aggiunge o si cambia un valore, va aggiornato anche lì.
@@ -130,10 +139,16 @@ npx cdk bootstrap        # solo la prima volta per account/regione
 npx cdk deploy
 ```
 
+**Invio del CSV per email (facoltativo)**, con Amazon SES nella stessa regione (eu-south-1):
+1. SES → *Identities* → *Create identity* → dominio `morettiforni.com`, poi aggiungere nel DNS i record DKIM indicati.
+2. *Request production access*: senza questo passaggio SES invia solo a indirizzi verificati uno per uno.
+3. In `backend/cdk.json` impostare `"mailFrom": "App Fiere <app-fiere@morettiforni.com>"` (un indirizzo del dominio verificato).
+   Con `mailFrom` vuoto l'app propone solo "Scarica file".
+
 Il deploy stampa `ApiUrl` e `WebUrl`. Il pannello admin si apre su `WebUrl` da qualsiasi browser.
 
 Risorse create:
-- API Gateway e una Lambda;
+- API Gateway e una Lambda (con permesso di invio email SES se `mailFrom` è impostato);
 - due tabelle DynamoDB, con backup continuo e protezione dalla cancellazione;
 - S3 + CloudFront per la versione web.
 
