@@ -2,7 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import type { Campaign, Contact, Goals, KnownUser } from '@app-fiere/shared';
+import type { Campaign, Contact, Goals, KnownUser, PrivacyNotice } from '@app-fiere/shared';
 
 /** Scheda salvata: in più l'ora dell'ultima modifica lato server, usata per la sincronizzazione. */
 export type StoredContact = Contact & { serverUpdatedAt: string };
@@ -17,6 +17,8 @@ export interface Repo {
   listFairs(): Promise<{ fairs: Campaign[]; updatedAt: string }>;
   putFair(c: Campaign): Promise<void>;
   deleteFair(id: string): Promise<void>;
+  getPrivacy(): Promise<PrivacyNotice | undefined>;
+  putPrivacy(p: PrivacyNotice): Promise<void>;
   getGoals(): Promise<Goals>;
   /** email = '*' per l'obiettivo generale; goal = null toglie l'obiettivo personalizzato. */
   putGoal(email: string, goal: number | null): Promise<void>;
@@ -119,6 +121,15 @@ export class DynamoRepo implements Repo {
       start = r.LastEvaluatedKey;
     } while (start);
     return items;
+  }
+
+  async getPrivacy(): Promise<PrivacyNotice | undefined> {
+    const r = await this.doc.send(new GetCommand({ TableName: this.metaTable, Key: { pk: 'privacy', sk: '-' } }));
+    return r.Item ? { title: r.Item.title, text: r.Item.text, updatedAt: r.Item.updatedAt } : undefined;
+  }
+
+  async putPrivacy(p: PrivacyNotice) {
+    await this.doc.send(new PutCommand({ TableName: this.metaTable, Item: { pk: 'privacy', sk: '-', ...p } }));
   }
 
   async getGoals(): Promise<Goals> {

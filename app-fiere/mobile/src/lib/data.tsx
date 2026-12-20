@@ -1,5 +1,5 @@
 import {
-  autoFair, goalFor, mergeRemote, newerFirst, todayIso, type AppConfig, type Goals, type Progress, type Campaign, type Contact, type FairValidity, type LocalContact,
+  autoFair, goalFor, mergeRemote, newerFirst, todayIso, type AppConfig, type Goals, type PrivacyNotice, type Progress, type Campaign, type Contact, type FairValidity, type LocalContact,
 } from '@app-fiere/shared';
 import NetInfo from '@react-native-community/netinfo';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -51,6 +51,8 @@ interface DataState {
   progress: Progress | null;
   /** Solo modalità demo: obiettivi salvati sul dispositivo. */
   demoGoals: Goals;
+  /** Solo admin: salva il testo privacy approvato nelle tre lingue. */
+  setPrivacy(p: Pick<PrivacyNotice, 'title' | 'text'>): Promise<void>;
   /** Solo admin: imposta un obiettivo ('*' = generale; null = torna al generale). */
   setGoal(email: string, goal: number | null): Promise<Goals>;
 }
@@ -295,6 +297,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return c;
   }, [demo, config, saveDemoConfig, refreshConfig]);
 
+  const setPrivacy = useCallback(async (p: Pick<PrivacyNotice, 'title' | 'text'>) => {
+    if (demo) {
+      const at = new Date().toISOString();
+      await saveDemoConfig({ ...(config ?? demoConfig()), privacy: { ...p, updatedAt: at }, updatedAt: at });
+      return;
+    }
+    await api.admin.setPrivacy(p);
+    await refreshConfig();
+  }, [demo, config, saveDemoConfig, refreshConfig]);
+
   const updateFair = useCallback(async (id: string, name: string, v: FairValidity) => {
     if (demo) {
       await saveDemoConfig({
@@ -355,9 +367,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<DataState>(() => ({
     loaded, contacts, config, settings, sync, pendingCount,
     getContact, saveContact, syncNow, updateSettings,
-    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal, progress, demoGoals, setGoal,
+    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal, progress, demoGoals, setGoal, setPrivacy,
   }), [loaded, contacts, config, settings, sync, pendingCount, getContact, saveContact, syncNow, updateSettings,
-    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal, progress, demoGoals, setGoal]);
+    activeFair, activeFairAuto, chooseFair, createFair, updateFair, deleteFair, markExportedLocal, progress, demoGoals, setGoal, setPrivacy]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

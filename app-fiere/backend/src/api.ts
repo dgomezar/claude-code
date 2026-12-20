@@ -44,6 +44,8 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): P
         return json(200, await service.progress(caller, qs?.day ?? ''));
       case 'GET /admin/users':
         return json(200, await service.adminUsers(qs?.day ?? '', qs?.campaign || undefined));
+      case 'PUT /admin/privacy':
+        return json(200, await service.setPrivacy(parseBody(event)));
       case 'PUT /admin/goals':
         return json(200, await service.setGoal(parseBody(event)));
       case 'PUT /contacts/{id}':

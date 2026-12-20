@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FairsAdmin } from '../../components/FairsAdmin';
+import { PrivacyAdmin } from '../../components/PrivacyAdmin';
 import { UsersAdmin } from '../../components/UsersAdmin';
 import { PickerModal } from '../../components/PickerModal';
 import { StatusBadges } from '../../components/StatusBadges';
 import { Banner, Button, Card, Segmented } from '../../components/ui';
 import { adminCache } from '../../lib/adminCache';
-import { PRIVACY_TEXT_IS_PLACEHOLDER } from '../../lib/appConfig';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { confirm, notify } from '../../lib/confirm';
@@ -18,7 +18,7 @@ import { countryLabel, formatDate, optionLabel } from '../../lib/format';
 import { saveCsv } from '../../lib/saveCsv';
 import { colors, radius, space } from '../../lib/theme';
 
-type Tab = 'summary' | 'contacts' | 'users' | 'fairs';
+type Tab = 'summary' | 'contacts' | 'users' | 'fairs' | 'privacy';
 type Delivery = 'download' | 'email';
 
 export default function Admin() {
@@ -114,7 +114,7 @@ export default function Admin() {
 
   const header = (
     <View style={{ gap: space.md }}>
-      {PRIVACY_TEXT_IS_PLACEHOLDER ? <Banner text={t('admin.privacyPlaceholder')} tone="danger" /> : null}
+      {!config?.privacy && tab !== 'privacy' ? <Banner text={t('admin.privacyPlaceholder')} tone="danger" action={t('admin.privacyEdit')} onAction={() => setTab('privacy')} /> : null}
       {demo ? <Banner text={t('admin.demoNote')} tone="warning" /> : null}
       <View style={s.toolbar}>
         <Pressable style={s.filter} onPress={() => setFairOpen(true)}>
@@ -132,7 +132,7 @@ export default function Admin() {
         <Button title={t('admin.exportPending', { count: pendingCount })} onPress={() => exportCsv('pending')} loading={exporting} style={{ flexGrow: 1 }} />
         <Button title={t('admin.exportAll')} variant="secondary" onPress={() => exportCsv('all')} disabled={exporting} style={{ flexGrow: 1 }} />
       </View>
-      <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'summary', label: t('admin.summary') }, { value: 'contacts', label: t('admin.contacts') }, { value: 'users', label: t('admin.users') }, { value: 'fairs', label: t('admin.fairs') }]} />
+      <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'summary', label: t('admin.summary') }, { value: 'contacts', label: t('admin.contacts') }, { value: 'users', label: t('admin.users') }, { value: 'fairs', label: t('admin.fairs') }, { value: 'privacy', label: t('admin.privacyTab') }]} />
       {error ? <Banner text={error} tone="danger" action={t('common.retry')} onAction={load} /> : null}
     </View>
   );
@@ -155,6 +155,15 @@ export default function Admin() {
         {header}
         <UsersAdmin campaign={campaign} />
         {fairPicker}
+      </ScrollView>
+    );
+  }
+
+  if (tab === 'privacy') {
+    return (
+      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+        {header}
+        <PrivacyAdmin />
       </ScrollView>
     );
   }

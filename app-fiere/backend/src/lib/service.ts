@@ -1,6 +1,6 @@
 import {
   computeStats, contactsToCsv, countsByOwner, goalFor, isValidIsoDate, parseGoal, userRows,
-  type Goals, type Progress, type UserRow, exportState, FIELDS, needsExport, sanitizeSignature, sortFairs, validateContact, validateValidity,
+  type Goals, type PrivacyNotice, type Progress, type UserRow, validatePrivacy, exportState, FIELDS, needsExport, sanitizeSignature, sortFairs, validateContact, validateValidity,
   type AdminStats, type AppConfig, type Campaign, type Contact, type ContactStatus, type ContactValues, type Me,
 } from '@app-fiere/shared';
 import { randomUUID } from 'node:crypto';
@@ -50,8 +50,10 @@ export class Service {
   constructor(private repo: Repo, private mailer?: Mailer) {}
 
   async config(): Promise<AppConfig> {
-    const { fairs, updatedAt } = await this.repo.listFairs();
-    return { campaigns: sortFairs(fairs), updatedAt };
+    const [{ fairs, updatedAt }, privacy] = await Promise.all([this.repo.listFairs(), this.repo.getPrivacy()]);
+    // La data della configurazione cambia anche quando cambia il testo privacy: così i telefoni lo riscaricano.
+    const latest = privacy && privacy.updatedAt > updatedAt ? privacy.updatedAt : updatedAt;
+    return { campaigns: sortFairs(fairs), ...(privacy ? { privacy } : {}), updatedAt: latest };
   }
 
   async me(caller: Caller): Promise<Me> {
@@ -76,6 +78,14 @@ export class Service {
     const mine = counts.get(caller.email) ?? 0;
     counts.delete(caller.email);
     return { day, goal: goalFor(goals, caller.email), mine, others: [...counts.values()].sort((a, b) => b - a) };
+  }
+
+  async setPrivacy(body: unknown): Promise<PrivacyNotice> {
+    const v = validatePrivacy(body);
+    if ('error' in v) throw new HttpError(422, 'validation', { privacy: v.error });
+    const p: PrivacyNotice = { ...v, updatedAt: new Date().toISOString() };
+    await this.repo.putPrivacy(p);
+    return p;
   }
 
   async adminUsers(day: string, campaign?: string): Promise<{ users: UserRow[]; goals: Goals }> {
@@ -129,6 +139,7 @@ export class Service {
       serverUpdatedAt: now,
       exportedAt: existing?.exportedAt,
       signature: sanitizeSignature(body?.signature),
+      privacyVersion: typeof body?.privacyVersion === 'string' && !Number.isNaN(Date.parse(body.privacyVersion)) ? body.privacyVersion : undefined,
     };
     await this.repo.putContact(contact);
     return { contact, applied: true };
