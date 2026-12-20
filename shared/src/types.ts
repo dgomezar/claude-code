@@ -1,3 +1,4 @@
+import type { PrivacyNotice } from './privacy';
 import type { Signature } from './signature';
 
 export type FieldValue = string | string[] | boolean | null;
@@ -25,6 +26,8 @@ export interface Contact {
   exportedAt?: string;
   /** Firma del cliente sull'informativa privacy (facoltativa). */
   signature?: Signature;
+  /** Versione del testo privacy mostrato quando la scheda è stata salvata (data di modifica del testo). */
+  privacyVersion?: string;
 }
 
 /** Fiera creata dall'admin nell'app. Nei giorni "dal – al" è la fiera attiva sui telefoni. */
@@ -44,6 +47,8 @@ export interface FairValidity {
 /** Configurazione scaricata dal server e salvata in cache sul telefono. */
 export interface AppConfig {
   campaigns: Campaign[];
+  /** Testo privacy approvato; assente = l'app mostra il testo provvisorio con l'avviso rosso. */
+  privacy?: PrivacyNotice;
   updatedAt: string;
 }
 

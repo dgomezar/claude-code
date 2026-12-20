@@ -1,6 +1,6 @@
 import { buildMime } from '../src/lib/mailer';
 import { describe, expect, it } from 'vitest';
-import type { Campaign, Goals, KnownUser } from '@app-fiere/shared';
+import type { Campaign, Goals, KnownUser, PrivacyNotice } from '@app-fiere/shared';
 import { callerFromClaims, parseListClaim } from '../src/lib/auth';
 import type { Repo, StoredContact } from '../src/lib/repo';
 import { HttpError, Service } from '../src/lib/service';
@@ -25,6 +25,9 @@ class MemRepo implements Repo {
   }
   async putFair(c: Campaign) { this.fairs.set(c.id, { ...c, updatedAt: new Date().toISOString() }); }
   async deleteFair(id: string) { this.fairs.delete(id); this.fairsChanged = new Date().toISOString(); }
+  privacy?: PrivacyNotice;
+  async getPrivacy() { return structuredClone(this.privacy); }
+  async putPrivacy(p: PrivacyNotice) { this.privacy = structuredClone(p); this.fairsChanged = ''; }
   goals: Goals = { default: 0, byEmail: {} };
   users = new Map<string, KnownUser>();
   async getGoals() { return structuredClone(this.goals); }
@@ -246,5 +249,20 @@ describe('obiettivi e classifica', () => {
     await svc.setGoal({ email: anna.email, goal: 8 });
     await svc.setGoal({ email: anna.email, goal: null });
     expect((await svc.adminUsers(day)).goals.byEmail).toEqual({});
+  });
+});
+
+describe('testo privacy', () => {
+  it("l'admin salva il testo nelle tre lingue; la configurazione cambia data e la scheda ricorda la versione", async () => {
+    const { svc } = setup();
+    const before = (await svc.config()).updatedAt;
+    await expect(svc.setPrivacy({ text: { it: 'Testo', en: 'Text' } })).rejects.toMatchObject({ status: 422 });
+    const p = await svc.setPrivacy({ title: { it: 'Informativa', en: 'Notice', es: 'Aviso' }, text: { it: ' Testo IT ', en: 'Text EN', es: 'Texto ES' } });
+    expect(p.text.it).toBe('Testo IT');
+    const cfg = await svc.config();
+    expect(cfg.privacy?.text.es).toBe('Texto ES');
+    expect(cfg.updatedAt > before).toBe(true);
+    const r = await svc.upsert(anna, ID, { values: { company: 'A' }, status: 'draft', privacyVersion: p.updatedAt });
+    expect(r.contact.privacyVersion).toBe(p.updatedAt);
   });
 });

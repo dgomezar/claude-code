@@ -28,7 +28,7 @@ export function contactsToCsv(contacts: Contact[], ctx: { campaigns?: Campaign[]
   const campaignName = new Map((ctx.campaigns ?? []).map((c) => [c.id, c.name]));
   const header = [
     ...FIELDS.map((f) => CRM_LABELS[f.key] ?? f.key),
-    'Riferimento', 'Assegnato a', 'ImportatoDa', 'IdImportato', 'Firma privacy', 'Data firma',
+    'Riferimento', 'Assegnato a', 'ImportatoDa', 'IdImportato', 'Firma privacy', 'Data firma', 'Versione informativa',
     'Email commerciale', 'Stato scheda', 'Ultima modifica',
   ];
   const rows = contacts.filter((c) => !c.deleted).map((c) => {
@@ -44,7 +44,7 @@ export function contactsToCsv(contacts: Contact[], ctx: { campaigns?: Campaign[]
     return [
       ...fields,
       buildRiferimento({ ...c, campaignName: name }), c.ownerName, ctx.importedBy ?? 'AppFiere', c.id,
-      c.signature ? 'Si' : 'No', c.signature?.signedAt ?? '',
+      c.signature ? 'Si' : 'No', c.signature?.signedAt ?? '', c.privacyVersion ?? 'provvisoria',
       c.ownerEmail, c.status === 'ready' ? 'Completa' : 'Bozza', c.updatedAt,
     ];
   });

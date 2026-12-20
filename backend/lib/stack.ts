@@ -122,6 +122,7 @@ export class AppFiereStack extends cdk.Stack {
       ['/progress', apigw.HttpMethod.GET],
       ['/admin/users', apigw.HttpMethod.GET],
       ['/admin/goals', apigw.HttpMethod.PUT],
+      ['/admin/privacy', apigw.HttpMethod.PUT],
       ['/admin/contacts', apigw.HttpMethod.GET],
       ['/admin/stats', apigw.HttpMethod.GET],
       ['/admin/export', apigw.HttpMethod.POST],

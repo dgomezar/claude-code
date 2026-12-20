@@ -71,6 +71,7 @@ Dopo i campi della scheda, in fondo al file ci sono queste colonne:
 | `ImportatoDa` | `AppFiere <versione>` |
 | `IdImportato` | codice univoco della scheda (UUID) |
 | `Firma privacy`, `Data firma` | `Si`/`No` e data e ora della firma. L'immagine resta solo nell'app, perché Vtiger non la importa da CSV |
+| `Versione informativa` | data e ora del testo privacy in vigore quando la scheda è stata creata (`provvisoria` se non era ancora impostato) |
 | `Email commerciale`, `Stato scheda`, `Ultima modifica` | informative, non serve importarle |
 
 ### Import in Vtiger (marketing / admin CRM)
@@ -183,9 +184,10 @@ Servono un account Apple Developer (99 $/anno) e un account Google Play Console 
 
 ## ⚠️ Da fare prima dell'uso in fiera
 
-**Testo dell'informativa privacy**: quello attuale è provvisorio, e l'app mostra un avviso rosso nella scheda e nel pannello admin.
-1. Sostituire `form.privacyText` in `mobile/src/i18n/it.ts`, `en.ts` e `es.ts` con il testo approvato.
-2. Mettere `PRIVACY_TEXT_IS_PLACEHOLDER = false` in `mobile/src/lib/appConfig.ts`.
+**Testo dell'informativa privacy**: finché l'admin non lo salva, l'app mostra un testo provvisorio con un avviso rosso nella scheda e nel pannello admin.
+Si imposta dal **pannello admin → scheda Privacy**: titolo e testo in italiano, inglese e spagnolo (servono tutte e tre le lingue).
+Il testo si salva nel cloud (`PUT /admin/privacy`) e arriva ai telefoni alla sincronizzazione successiva (al massimo 2 minuti),
+senza pubblicare una nuova versione dell'app. Una volta salvato, l'avviso rosso sparisce.
 
 ## Decisioni sulle liste
 

@@ -1,5 +1,5 @@
 import {
-  buildRiferimento, FIELDS, newContactValues, SECTIONS, stateAfterCountryChange, validateContact,
+  buildRiferimento, FIELDS, privacyFor, newContactValues, SECTIONS, stateAfterCountryChange, validateContact,
   type Contact, type ContactStatus, type Signature, type ContactValues, type FieldValue,
 } from '@app-fiere/shared';
 import { randomUUID } from 'expo-crypto';
@@ -16,7 +16,6 @@ import { useAuth } from '../../lib/auth';
 import { confirm, notify } from '../../lib/confirm';
 import { useData } from '../../lib/data';
 import { formatDateTime } from '../../lib/format';
-import { PRIVACY_TEXT_IS_PLACEHOLDER } from '../../lib/appConfig';
 import { colors, space } from '../../lib/theme';
 
 export default function ContactForm() {
@@ -92,6 +91,8 @@ export default function ContactForm() {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
       signature,
+      // Versione del testo privacy mostrata quando la scheda è stata creata.
+      privacyVersion: existing ? existing.privacyVersion : config?.privacy?.updatedAt,
     };
     await saveContact(contact);
     setSaving(false);
@@ -103,6 +104,7 @@ export default function ContactForm() {
     return <Banner text="404" tone="danger" />;
   }
 
+  const privacy = config?.privacy ? privacyFor(config.privacy, i18n.language) : undefined;
   const missing = Object.keys(readyErrors).length;
   const campaignName = config?.campaigns.find((c) => c.id === values.campaign)?.name ?? existing?.campaignName;
   const reference = buildRiferimento({ id: contactId, values, campaignName });
@@ -125,9 +127,9 @@ export default function ContactForm() {
             <Card style={{ gap: space.lg }}>
               {section === 'info' ? (
                 <View style={s.privacy}>
-                  <Text style={s.privacyTitle}>{t('form.privacyTitle')}</Text>
-                  <Text style={s.privacyText}>{t('form.privacyText')}</Text>
-                  {PRIVACY_TEXT_IS_PLACEHOLDER ? <Text style={s.placeholderAlert}>{t('form.privacyPlaceholder')}</Text> : null}
+                  <Text style={s.privacyTitle}>{privacy?.title || t('form.privacyTitle')}</Text>
+                  <Text style={s.privacyText} selectable>{privacy?.text ?? t('form.privacyText')}</Text>
+                  {!privacy ? <Text style={s.placeholderAlert}>{t('form.privacyPlaceholder')}</Text> : null}
                 </View>
               ) : null}
               {section === 'info' && (config?.campaigns.length ?? 0) === 0 ? <Banner text={t('form.noFairs')} tone="warning" /> : null}
